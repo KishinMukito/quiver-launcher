@@ -14,10 +14,7 @@ const TAMPERED = "entry_tampered-port";
 const REMAKE = "entry_test-remake";
 const HOUR = 3600_000;
 
-const press = async (s, key) => {
-  await s.pad(key, true);
-  await s.pad(key, false);
-};
+const press = (s, key) => s.tap(key);
 const selectedTab = (s) => s.page.locator(".tv-tab.selected").innerText();
 const hints = (s) => s.page.locator(".tv-hints-right").innerText();
 const focusedTile = (s) => s.page.locator(".tv-tile.focused").getAttribute("aria-label");

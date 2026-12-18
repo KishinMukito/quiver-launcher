@@ -54,6 +54,15 @@ export async function openApp({ state = {}, width = 1280, height = 800, maximize
     emit,
     /** A controller's button going down or up. */
     pad: (key, down) => emit("pad", { key, down }),
+    /**
+     * A button pressed and let go, both sent in one trip to the page, so they arrive one after the other as a tap's do.
+     * Sent as two trips, a busy runner can leave the button down between them for longer than TV mode waits before it
+     * repeats a held direction (380 ms, tv/input/repeat.ts): one press of Right then moves two tiles.
+     */
+    tap: (key) =>
+      page.evaluate((key) => {
+        for (const down of [true, false]) window.__TAURI_INTERNALS__.invoke("plugin:event|emit", { event: "pad", payload: { key, down } });
+      }, key),
     until: (check, timeout = 10000) => waitUntil(check, timeout),
     async close() {
       await context.close();

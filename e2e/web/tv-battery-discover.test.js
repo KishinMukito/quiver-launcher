@@ -11,10 +11,7 @@ import { installed } from "./controller.js";
 after(stop);
 
 const selectedTab = (s) => s.page.locator(".tv-tab.selected").innerText();
-const press = async (s, key) => {
-  await s.pad(key, true);
-  await s.pad(key, false);
-};
+const press = (s, key) => s.tap(key);
 const watchFlashes = (s) =>
   s.page.evaluate(() => {
     window.__flashes = [];

@@ -18,10 +18,7 @@ const untilId = (s, id) => s.until(async () => (await selectedId(s)) === id).cat
 /** Once no animation runs in the tab strip (a tab's pop). */
 const settled = (s) => s.until(() => s.page.evaluate(() => document.querySelector(".tv-topbar").getAnimations({ subtree: true }).length === 0));
 const tabs = (s) => s.page.locator(".tv-tab").allInnerTexts();
-const press = async (s, key) => {
-  await s.pad(key, true);
-  await s.pad(key, false);
-};
+const press = (s, key) => s.tap(key);
 /** A key on the keyboard, down and up. */
 const key = (s, name) => s.page.keyboard.press(name);
 const watchFlashes = (s) =>

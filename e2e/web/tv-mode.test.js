@@ -27,10 +27,7 @@ const watchFlashes = (s) =>
 const flashed = (s, text) => s.until(() => s.page.evaluate((t) => window.__flashes.includes(t), text));
 
 /** A controller's press: down, then up. */
-const press = async (s, key) => {
-  await s.pad(key, true);
-  await s.pad(key, false);
-};
+const press = (s, key) => s.tap(key);
 
 test("the top bar's TV button opens TV mode over the desktop, and its Settings go back", async () => {
   const s2 = await openApp({ state: installed });
