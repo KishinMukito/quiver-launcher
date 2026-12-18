@@ -36,7 +36,8 @@ export async function openApp({ state = {}, width = 1280, height = 800, maximize
       addEventListener("DOMContentLoaded", () => {
         const still = document.head.appendChild(document.createElement("style"));
         still.dataset.still = "";
-        still.textContent = "*, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }";
+        // Keep scroll-driven .page-scrollbar animation (animation-timeline: --page-scroll in app.css): it maps scroll position to thumb offset rather than animating over time.
+        still.textContent = "*, *::before, *::after { transition: none !important; scroll-behavior: auto !important; } *:not(.page-scrollbar), *::before, *::after { animation: none !important; }";
       }),
     );
   // A wrong selector fails in good time, rather than after Playwright's usual 30 seconds.
@@ -65,6 +66,17 @@ export async function openApp({ state = {}, width = 1280, height = 800, maximize
     emit,
     /** A controller's button going down or up. */
     pad: (key, down) => emit("pad", { key, down }),
+    /**
+     * A button pressed and let go, both sent in one trip to the page, so they arrive one after the other as a tap's do.
+     * Sent as two trips, a busy runner can leave the button down between them for longer than TV mode waits before it
+     * repeats a held direction (380 ms, tv/input/repeat.ts): one press of Right then moves two tiles.
+     */
+    tap: (key) =>
+      page.evaluate((key) => {
+        for (const down of [true, false]) window.__TAURI_INTERNALS__.invoke("plugin:event|emit", { event: "pad", payload: { key, down } });
+        // Back once both have been handed out (the stand-in sends each on a timer of its own, queued ahead of this one).
+        return new Promise((done) => setTimeout(done));
+      }, key),
     until: (check, timeout = 10000) => waitUntil(check, timeout),
     async close() {
       await context.close();
