@@ -21,13 +21,25 @@ async function start() {
   return { server, browser, url: server.url };
 }
 
-/** An app with `state` as its saved files (settings, library, installs…), opened at the window's size. `prepare` sets up the mock catalog first. `ready` is what shows when it has opened. */
-export async function openApp({ state = {}, width = 1280, height = 800, maximized = false, config = {}, prepare, ready = ".topbar" } = {}) {
+/** An app with `state` as its saved files (settings, library, installs…), opened at the window's size. `prepare` sets up the mock catalog first. `ready` is what shows when it has opened. `motion` keeps the app's animations, for a test of the motion itself. */
+export async function openApp({ state = {}, width = 1280, height = 800, maximized = false, config = {}, prepare, ready = ".topbar", motion = false } = {}) {
   shared ??= start();
   const { browser, url } = await shared;
   const api = await startMockApi();
   prepare?.(api);
-  const context = await browser.newContext({ viewport: { width, height } });
+  // Nothing animates, so nothing a test checks is still on its way there: the app's own motion follows
+  // prefers-reduced-motion (motion.ts), and the stylesheet stops every CSS transition and animation besides. That
+  // sheet is style[data-still], for a test that looks past it for a moment (browse.test.js).
+  const context = await browser.newContext({ viewport: { width, height }, reducedMotion: motion ? "no-preference" : "reduce" });
+  if (!motion)
+    await context.addInitScript(() =>
+      addEventListener("DOMContentLoaded", () => {
+        const still = document.head.appendChild(document.createElement("style"));
+        still.dataset.still = "";
+        // Keep scroll-driven .page-scrollbar animation (animation-timeline: --page-scroll in app.css): it maps scroll position to thumb offset rather than animating over time.
+        still.textContent = "*, *::before, *::after { transition: none !important; scroll-behavior: auto !important; } *:not(.page-scrollbar), *::before, *::after { animation: none !important; }";
+      }),
+    );
   // A wrong selector fails in good time, rather than after Playwright's usual 30 seconds.
   context.setDefaultTimeout(10000);
   // But a first load can take far longer, each test file's server preparing the launcher's files at once.
@@ -54,6 +66,17 @@ export async function openApp({ state = {}, width = 1280, height = 800, maximize
     emit,
     /** A controller's button going down or up. */
     pad: (key, down) => emit("pad", { key, down }),
+    /**
+     * A button pressed and let go, both sent in one trip to the page, so they arrive one after the other as a tap's do.
+     * Sent as two trips, a busy runner can leave the button down between them for longer than TV mode waits before it
+     * repeats a held direction (380 ms, tv/input/repeat.ts): one press of Right then moves two tiles.
+     */
+    tap: (key) =>
+      page.evaluate((key) => {
+        for (const down of [true, false]) window.__TAURI_INTERNALS__.invoke("plugin:event|emit", { event: "pad", payload: { key, down } });
+        // Back once both have been handed out (the stand-in sends each on a timer of its own, queued ahead of this one).
+        return new Promise((done) => setTimeout(done));
+      }, key),
     until: (check, timeout = 10000) => waitUntil(check, timeout),
     async close() {
       await context.close();

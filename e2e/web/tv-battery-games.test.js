@@ -14,10 +14,7 @@ const TAMPERED = "entry_tampered-port";
 const REMAKE = "entry_test-remake";
 const HOUR = 3600_000;
 
-const press = async (s, key) => {
-  await s.pad(key, true);
-  await s.pad(key, false);
-};
+const press = (s, key) => s.tap(key);
 const selectedTab = (s) => s.page.locator(".tv-tab.selected").innerText();
 const hints = (s) => s.page.locator(".tv-hints-right").innerText();
 const focusedTile = (s) => s.page.locator(".tv-tile.focused").getAttribute("aria-label");
@@ -1015,7 +1012,8 @@ test("a folder with several programs and none named: the pick is remembered, and
     await s.until(async () => (await dialog.locator("li.focused span").textContent()) === "game");
     await press(s, "South");
     await s.until(async () => (await calls(s, "launch")).length === 1);
-    assert.equal(await s.app.execute(() => window.__files.installs["entry_test-port"].launch?.executable), "game");
+    // Kept as the launcher saves its installs, which needn't be before the launch.
+    await s.until(async () => (await s.app.execute(() => window.__files.installs["entry_test-port"].launch?.executable)) === "game");
     // The next Play starts it without asking.
     await press(s, "South");
     await s.until(async () => (await calls(s, "launch")).length === 2);

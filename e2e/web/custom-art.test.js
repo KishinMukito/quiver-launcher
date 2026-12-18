@@ -116,13 +116,14 @@ test("a repository moved to another owner since it was added still finds the cat
   await page.getByRole("button", { name: "Switch to the catalog's" }).waitFor();
 });
 
-test("an app the player added keeps its README and Manage as tabs of their own", async () => {
+test("an app the player added keeps its README, Releases and Manage as tabs of their own", async () => {
   await card("My Port").hover();
   await card("My Port").locator(".card-open").click();
   await page.locator(".app-page h1").waitFor();
   const tabs = page.locator('[aria-label="App sections"] [role="tab"]');
   await tabs.first().waitFor();
-  assert.deepEqual(await tabs.allInnerTexts(), ["Overview", "Manage"]);
+  // Its releases come straight from its repository, on a tab of their own (App.tsx's ownTabs).
+  assert.deepEqual(await tabs.allInnerTexts(), ["Overview", "Releases", "Manage"]);
   // Opened at its README; its setup waits on the other tab.
   await page.locator(".readme").waitFor();
   assert.equal(await page.locator(".computer-panel").count(), 0);

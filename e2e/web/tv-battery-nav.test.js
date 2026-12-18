@@ -18,10 +18,7 @@ const untilId = (s, id) => s.until(async () => (await selectedId(s)) === id).cat
 /** Once no animation runs in the tab strip (a tab's pop). */
 const settled = (s) => s.until(() => s.page.evaluate(() => document.querySelector(".tv-topbar").getAnimations({ subtree: true }).length === 0));
 const tabs = (s) => s.page.locator(".tv-tab").allInnerTexts();
-const press = async (s, key) => {
-  await s.pad(key, true);
-  await s.pad(key, false);
-};
+const press = (s, key) => s.tap(key);
 /** A key on the keyboard, down and up. */
 const key = (s, name) => s.page.keyboard.press(name);
 const watchFlashes = (s) =>
@@ -401,7 +398,8 @@ test("Settings → Console tab order reorders the console tabs; Home tab off hid
 
 test("a full console name that fits stays full when LB / RB come to its tab (the pop mustn't make the strip short)", async () => {
   for (const reduceMotion of [true, false]) {
-    const s = await openTv(reduceMotion ? { tv: { reduceMotion: true } } : {});
+    // With the motion app.js turns off for the other tests, so only the setting decides whether the tab pops.
+    const s = await openTv(reduceMotion ? { tv: { reduceMotion: true } } : {}, { app: { motion: true } });
     try {
       assert.deepEqual(await tabs(s), ["Home", "All", "Nintendo 64", "Discover", "Downloads"]);
       await press(s, "RightTrigger");
@@ -1164,7 +1162,8 @@ test("Settings → Sounds: a press plays a sound with it on, none with it off", 
 });
 
 test("Settings → Reduce motion: no pop, no slide, no animation anywhere in TV mode", async () => {
-  const s = await openTv({ tv: { reduceMotion: true } });
+  // With the motion app.js turns off for the other tests, so what stills it is the setting.
+  const s = await openTv({ tv: { reduceMotion: true } }, { app: { motion: true } });
   try {
     await press(s, "RightTrigger");
     await untilId(s, "all");
