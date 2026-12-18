@@ -11,13 +11,13 @@ import { musicForOthers, setMusic } from "./music";
 import { forLayout } from "./layout-settings";
 import { abbreviatedConsole } from "./group";
 import { isDivider, isPageButton, TopBarMenu, topBarHidden, topBarLabel, topBarOrder, topBarShows, topbarIconClass, topbarPageBtnClass, type TopBarButton } from "./top-bar-buttons";
-import { GalleryHorizontal, ArrowUpDown, Filter, ArrowLeft, ArrowUp, Save, ChevronDown, ChevronLeft, ChevronRight, Cloud, CircleArrowDown, CircleCheck, CirclePlay, CircleUser, Compass, Disc3, Download, Eye, EyeOff, FolderInput, FolderOpen, FolderPen, FolderSearch, FolderSync, History, Info, MessagesSquare, LayoutGrid, Palette, Library, LogOut, PanelLeft, Mail, MoreHorizontal, Flag, Share2, Package, PackagePlus, Pencil, Pin, Play, Plus, Search, Settings2, SettingsIcon, RefreshCw, RotateCcw, ShieldAlert, ShieldCheck, ShieldX, SlidersHorizontal, Smile, Trash2, TriangleAlert, Tv, Wrench, X, MonitorCog, Moon, Sun, SquareMenu } from "lucide-react";
+import { GalleryHorizontal, ArrowUpDown, Filter, ArrowLeft, ArrowUp, Save, ChevronDown, ChevronLeft, ChevronRight, Clock, Cloud, CircleArrowDown, CircleCheck, CirclePlay, CircleUser, Compass, Disc3, Download, Eye, EyeOff, FolderInput, FolderOpen, FolderPen, FolderSearch, FolderSync, History, Info, MessagesSquare, LayoutGrid, Palette, Library, LogOut, PanelLeft, Mail, MoreHorizontal, Flag, Share2, Package, PackagePlus, Pencil, Pin, Play, Plus, Search, Settings2, SettingsIcon, RefreshCw, RotateCcw, ShieldAlert, ShieldCheck, ShieldX, SlidersHorizontal, Smile, Trash2, TriangleAlert, Tv, Wrench, X, MonitorCog, Moon, Sun, SquareMenu } from "lucide-react";
 import { ApiError, type AppQuery, type Asset, type Entry, type GameMatch, type Os, type Page } from "@quiverlauncher/api";
 import { msg, plural, t } from "@lingui/core/macro";
 import { Plural, Trans } from "@lingui/react/macro";
 import { i18n } from "@quiverlauncher/i18n";
 import type { MessageDescriptor } from "@lingui/core";
-import { Artwork, EasySetupChip, OS_NAMES, PlatformIcons, ReleaseBadge, SourcedImage, cardSources, fullDate, hasEasySetup, platformList, warmImage } from "@quiverlauncher/ui";
+import { Artwork, EasySetupChip, OS_NAMES, PlatformIcons, ReleaseBadge, SourcedImage, cardSources, fullDate, hasEasySetup, relativeTime, warmImage } from "@quiverlauncher/ui";
 import { PORTABLE_FILE, availableOn, canAdd, canGet, catalogOs, declinedUpdate, earlyGetOffer, earlyOffer, filesAddable, folderNameOf, hasUpdate, locatable, movable, noProgram, placeOf, pulledVerified, renamable, rootOf, samePath, setupBatch, skipped, stillWaiting, tvModeOn, updateFor, updatesByItself, updatesOf, useJob, useLauncher, KeptLauncher, versionKnown, type AppMove, type Install, type Choice, type SetupAsking } from "./store";
 import { TabPrompt } from "./pad-hints";
 import { TabScroller } from "./tab-scroller";
@@ -32,7 +32,7 @@ import { LaunchOptionsButton, opensOwnLauncher, outsideFolder, ownLauncherAction
 import { AddFilesButton, AddFilesDialogBody } from "./app-files";
 import { versionLabel, wayOffLabel } from "./versions";
 import { FeedbackBox, FeedbackTab, HowItRuns, useOwnFeedback, type Intent, type Result } from "./feedback";
-import { AppKpiStrip } from "./app-page-kpi";
+import { playTimeLabel } from "./sidebar";
 import { CommunityButton, CommunityPage, DiscussionNavProvider, DiscussionsTab, ThreadDetails, useDiscussionCount, useDiscussionsAhead, useThread } from "./discussions";
 import { useWiderThan } from "./wide";
 import { CorrectionStatusPanel, useReportProblem } from "./correction";
@@ -2193,24 +2193,19 @@ function AppPage({
     <>
       {tab === "overview" && (
         <>
-          {/* Zero-scroll KPI strip: version, download/recency, clickable health, playtime/library. */}
-          <AppKpiStrip
-            entry={entry}
-            install={install}
-            item={item}
-            os={config.os}
-            arch={config.arch}
-            updateVersion={update && hasUpdate(known, install) ? updateVersion : undefined}
-            withdrawn={Boolean(pulled || (entry.verified && pulledVerified(catalog[entry.id])))}
-            latestHistory={history.items?.[0]}
-            onOpenReleases={site ? () => setTab("releases") : undefined}
-            onOpenFeedback={site ? () => openFeedback() : undefined}
-            onOpenManage={item || install ? () => setTab("computer") : undefined}
-          />
           {/* A Linux build came out since the player installed Windows' through Wine: first, as it changes how it plays. */}
           {site && <LinuxBuildNotice entry={entry} />}
           {/* Short, general facts first, over the README, which can run long: beside it, with the column. */}
-          {site && !rail && <ProjectDetails entry={entry} detail={detail} source={source} />}
+          {site && !rail && (
+            <ProjectDetails
+              entry={entry}
+              detail={detail}
+              source={source}
+              latestHistory={history.items?.[0]}
+              onOpenReleases={() => setTab("releases")}
+              hideFeatures={features.length > 0}
+            />
+          )}
           {/* Under its facts, as on the website: something there wrong or missing, for maintainers to fix. */}
           {site && !rail && <CorrectionStatusPanel entry={entry} />}
           {site && !rail && <ShareSetupPrompt entry={entry} install={install} onSignIn={onSignIn} />}
@@ -2482,27 +2477,41 @@ function AppPage({
                     )}
                   </div>
 
-                  {/* Calm byline row: Developer · OS icons · Version · Easy setup */}
-                  {(developer || entry.supportedOS.length > 0 || hasEasySetup(entry) || versionBadge) && (
-                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[13px] text-text-2">
-                      {developer && (
-                        <span className="inline-flex flex-wrap items-center gap-1.5">
-                          <span className="text-muted">
-                            <Trans comment="Before a developer's name in the app hero">by</Trans>
+                  {/* Calm byline row: Developer · Version · Easy setup · Play time (platforms live once in App Details) */}
+                  {(() => {
+                    const playedSeconds = install?.playTime ?? 0;
+                    const hasPlayed = playedSeconds > 0 || Boolean(install?.lastPlayed);
+                    if (!developer && !hasEasySetup(entry) && !versionBadge && !hasPlayed) return null;
+                    return (
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[13px] text-text-2">
+                        {developer && (
+                          <span className="inline-flex flex-wrap items-center gap-1.5">
+                            <span className="text-muted">
+                              <Trans comment="Before a developer's name in the app hero">by</Trans>
+                            </span>
+                            <DeveloperLink developer={developer} name={detail?.project.author || developer.name} own={!detail} badges={detail?.developerBadges} />
                           </span>
-                          <DeveloperLink developer={developer} name={detail?.project.author || developer.name} own={!detail} badges={detail?.developerBadges} />
-                        </span>
-                      )}
-                      {developer && entry.supportedOS.length > 0 && <span className="text-muted/50" aria-hidden="true">·</span>}
-                      {entry.supportedOS.length > 0 && (
-                        <span className="inline-flex items-center text-text-3" title={platformList(entry.supportedOS)}>
-                          <PlatformIcons os={entry.supportedOS} />
-                        </span>
-                      )}
-                      {versionBadge}
-                      {hasEasySetup(entry) && <EasySetupChip />}
-                    </div>
-                  )}
+                        )}
+                        {versionBadge}
+                        {hasEasySetup(entry) && <EasySetupChip />}
+                        {hasPlayed && (
+                          <span
+                            className="inline-flex items-center gap-1.5 text-xs text-muted tabular-nums"
+                            title={install?.lastPlayed ? fullDate(install.lastPlayed) : undefined}
+                          >
+                            <Clock size={13} aria-hidden="true" />
+                            <span>{playedSeconds > 0 ? playTimeLabel(playedSeconds) : t`Played`}</span>
+                            {install?.lastPlayed && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span>{t`Last played ${relativeTime(install.lastPlayed)}`}</span>
+                              </>
+                            )}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {/* Primary action buttons: directly below byline on the left for immediate controller d-pad reach */}
@@ -2839,7 +2848,14 @@ function AppPage({
                         <Artwork src={entry.libraryArt.header} sources={cardSources(entry.libraryArt.header, "300px")} name={entry.projectName} />
                       </div>
                     )}
-                    <ProjectDetails entry={entry} detail={detail} source={source} compact hideFeatures={features.length > 0} />
+                    <ProjectDetails
+                      entry={entry}
+                      detail={detail}
+                      source={source}
+                      latestHistory={history.items?.[0]}
+                      onOpenReleases={site ? () => setTab("releases") : undefined}
+                      hideFeatures={features.length > 0}
+                    />
                     <CorrectionStatusPanel entry={entry} />
                     <ShareSetupPrompt entry={entry} install={install} onSignIn={onSignIn} />
                     {tab !== "overview" && tab !== "feedback" && <HowItRuns entry={entry} onOpen={openFeedback} />}
@@ -2889,7 +2905,7 @@ function Rail({ label, children }: { label: string; children: ReactNode }) {
   return (
     <aside
       ref={rail}
-      className="app-rail flex min-w-0 flex-col gap-4 data-[fits]:sticky data-[fits]:top-4 [&_.content-panel]:px-5 [&_.content-panel]:py-[18px] [&_.content-panel>h2.eyebrow]:mt-0 [&_.content-panel>h2.eyebrow]:mb-3 [&_.project-details:not([data-open])]:py-3.5 [&_.project-details_dl]:block [&_.project-details_dl>div+div]:mt-0.5 [&_.thread-details_dl]:block [&_.thread-details_dl>div+div]:mt-0.5"
+      className="app-rail flex min-w-0 flex-col gap-4 data-[fits]:sticky data-[fits]:top-4 [&_.content-panel:not(.project-details)]:px-5 [&_.content-panel:not(.project-details)]:py-[18px] [&_.content-panel>h2.eyebrow]:mt-0 [&_.content-panel>h2.eyebrow]:mb-3 [&_.thread-details_dl]:block [&_.thread-details_dl>div+div]:mt-0.5"
       data-fits={fits || undefined}
       aria-label={label}
     >
