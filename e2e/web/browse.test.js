@@ -79,7 +79,8 @@ test("A opens a catalog card, Y opens its menu with Add first, X adds the app an
   await s.until(() => app.execute(() => !document.querySelector('[role="menu"]')));
   // X on the card adds it to the library, downloading nothing: Install takes Add's place.
   await reach.pressOn(app, 'article[data-slug="tampered-port"] .card-open', "West");
-  const label = () => app.execute(() => document.querySelector('article[data-slug="tampered-port"] .card-action .primary')?.innerText.trim());
+  // The card the focus is on: the app is on more than one shelf, and one scrolled far enough from sight isn't drawn.
+  const label = () => app.execute(() => document.activeElement.closest('article[data-slug="tampered-port"]')?.querySelector(".card-action .primary")?.innerText.trim());
   await s.until(async () => (await label()) === "Install");
   assert.equal(await app.execute(() => window.__calls.some((c) => c.cmd === "install")), false);
   // It has two downloads for this computer: X asks which.

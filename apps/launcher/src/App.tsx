@@ -46,6 +46,7 @@ import { KeptScreen } from "./kept-screen";
 import { keepGames, keepGrid, keptEntry, keptGames, keptGrid } from "./browse-memory";
 import { ErrorBoundary } from "./boundary";
 import { FORWARD, focusShownPage, pageArea, toTop } from "./spatial";
+import { StickyBack } from "./sticky-back";
 import { track, trackScreen } from "./telemetry";
 import { useEnterOnChange } from "./motion";
 import { TelemetryNotice, useTelemetrySetup } from "./telemetry-ui";
@@ -741,6 +742,7 @@ export function App() {
         >
           {stack.map((view, i) => (
             <div key={viewKey(view)} className="page-layer" hidden={i !== stack.length - 1}>
+              <StickyBack />
               <KeptLauncher shown={i === stack.length - 1}>
                 <ErrorBoundary fallback={(error) => <PageProblem error={error} back={backFrom(i)} onBack={goBack} />}>
                   {view.kind === "app" ? (
@@ -1169,10 +1171,24 @@ function BrowsePage({
   // The same search, filters and order asked for again: apps added or updated since show without retyping the search.
   const refresh = () => (only ? (setHiddenApps(null), setReloads((n) => n + 1)) : load(null, true));
   const typed = search.trim();
+  // Stuck at the top of the page once the box above the search has scrolled away: its backing then shows, as the library's.
+  const stickySentinel = useRef<HTMLDivElement>(null);
+  const [stuck, setStuck] = useState(false);
+  useEffect(() => {
+    const sentinel = stickySentinel.current;
+    if (!sentinel) return;
+    const observer = new IntersectionObserver(([entry]) => setStuck(!entry.isIntersecting), { root: sentinel.closest("main"), threshold: 0 });
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, []);
   return (
     // Its cards selected several at once, to add, install, put on a playlist or hide together (browse-ticking.tsx).
     <BrowseTickArea shown={entries.map((e) => e.id)}>
       {/* The search in the row's middle, as large as the library's; sort, Filters and Submit an app at its end. */}
+      <div ref={stickySentinel} className="pointer-events-none h-px w-full" aria-hidden="true" />
+      <div className="browse-sticky sticky -top-7 z-[6] -mt-4 pt-4 [@media(max-height:520px)]:relative [@media(max-height:520px)]:top-auto in-[.tv-mode]:relative in-[.tv-mode]:top-auto" data-sticky-bar="0">
+      {/* Its backing once it's stuck at the top, fading out under it, as the library's. */}
+      <div className={`sticky-shade pointer-events-none absolute -inset-x-[var(--gutter)] -top-[60px] bottom-3 -z-10 bg-bg transition-opacity duration-150 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-6 after:bg-gradient-to-b after:from-bg after:to-transparent after:content-[''] ${stuck ? "opacity-100" : "opacity-0"}`} aria-hidden="true" />
       <div className="browse-head @container/browse-bar">
       <div className="browse-bar">
         <div className="browse-tools page-tools flex items-center gap-2">
@@ -1247,7 +1263,11 @@ function BrowsePage({
               title={t`Filters`}
               aria-expanded={filtersOpen}
               aria-controls="browse-filters"
-              onClick={() => setFiltersOpen(!filtersOpen)}
+              onClick={() => {
+                setFiltersOpen(!filtersOpen);
+                // The filters open in the page under the search, which is held at the top of the window while the page is scrolled down: back to them.
+                if (!filtersOpen) pageArea().scrollTo({ top: 0, behavior: "smooth" });
+              }}
             >
               <Filter size={16} />
               {filterCount > 0 && (
@@ -1278,6 +1298,7 @@ function BrowsePage({
             </span>
           </span>
         </div>
+      </div>
       </div>
       </div>
       {/*

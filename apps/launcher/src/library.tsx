@@ -1164,6 +1164,7 @@ export function LibraryPage({
       {sticky && <div ref={stickySentinel} className="pointer-events-none h-px w-full" aria-hidden="true" />}
       <div
         ref={stickyBox}
+        data-sticky-bar={sticky ? "0" : undefined}
         data-stuck={sticky && stuck ? "" : undefined}
         className={sticky ? "library-sticky sticky -top-7 z-[6] -mt-4 pt-4 [container-type:scroll-state] [@media(max-height:520px)]:relative [@media(max-height:520px)]:top-auto" : "library-unstuck contents"}
       >
