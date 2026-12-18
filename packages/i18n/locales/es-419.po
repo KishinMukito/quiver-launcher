@@ -69,6 +69,8 @@ msgid "{0, plural, one {# app stays at the top of the apps folder} other {# apps
 msgstr "{0, plural, one {# app se queda en la raíz de la carpeta de apps} other {# apps se quedan en la raíz de la carpeta de apps}}"
 
 #. placeholder {0}: f.apps.length
+#. placeholder {0}: listed.length
+#: ../../apps/launcher/src/library.tsx
 #: ../../apps/launcher/src/settings-page.tsx
 msgid "{0, plural, one {# app} other {# apps}}"
 msgstr "{0, plural, one {# app} other {# apps}}"
@@ -2681,6 +2683,7 @@ msgid "Buttons that close a game"
 msgstr "Botones que cierran un juego"
 
 #. Before a developer's name in the app hero
+#. Before a developer's name in the app hero
 #: ../../apps/launcher/src/App.tsx
 msgid "by"
 msgstr ""
@@ -3888,6 +3891,14 @@ msgstr "No se pudo instalar"
 #: ../../apps/launcher/src/discussions.tsx
 msgid "Couldn't load discussions. Try again later."
 msgstr "No se pudieron cargar las discusiones. Inténtalo más tarde."
+
+#: ../../apps/launcher/src/detail.tsx
+msgid "Couldn't load README from {host}: {error}"
+msgstr ""
+
+#: ../../apps/launcher/src/detail.tsx
+msgid "Couldn't load releases"
+msgstr ""
 
 #: ../../apps/launcher/src/detail.tsx
 msgid "Couldn't load the release notes."
@@ -5344,6 +5355,8 @@ msgstr ""
 msgid "Group colour"
 msgstr ""
 
+#. Title at the top of a library group's right-click menu
+#. Title at the top of a library group's right-click menu
 #. Title at the top of a library group's right-click menu
 #. Title at the top of the library's Group by menu
 #: ../../apps/launcher/src/library-view.tsx
@@ -6896,6 +6909,10 @@ msgid "Loading playlist…"
 msgstr ""
 
 #: ../../apps/launcher/src/detail.tsx
+msgid "Loading README from {host}…"
+msgstr ""
+
+#: ../../apps/launcher/src/detail.tsx
 msgid "Loading releases"
 msgstr "Cargando versiones"
 
@@ -7899,6 +7916,10 @@ msgid "No releases"
 msgstr "Sin versiones"
 
 #: ../../apps/launcher/src/detail.tsx
+msgid "No releases found"
+msgstr ""
+
+#: ../../apps/launcher/src/detail.tsx
 msgid "No releases found."
 msgstr "No se encontraron versiones."
 
@@ -8706,6 +8727,11 @@ msgstr "Fijar"
 #. A library group's pin: keep it at the top
 #: ../../apps/launcher/src/library.tsx
 msgid "Pin {name} to the top"
+msgstr ""
+
+#. Menu from a right-click on a library group: pins it to the top of the list
+#: ../../apps/launcher/src/library.tsx
+msgid "Pin group to top"
 msgstr ""
 
 #: ../../apps/launcher/src/detail.tsx
@@ -9681,6 +9707,7 @@ msgid "Release notes"
 msgstr ""
 
 #. Tab of an app's page
+#. Tab of an app's page
 #. Which of an app's releases it gets: main releases only, or pre-releases too
 #: ../../apps/launcher/src/App.tsx
 #: ../ui/src/app-details.tsx
@@ -10456,10 +10483,8 @@ msgstr "Buscar en tu biblioteca"
 msgid "Searching…"
 msgstr "Buscando…"
 
-#. Label of how the library is split into sections (by console, say)
 #. Library view option: how the library is split into sections
 #: ../../apps/launcher/src/library-view.tsx
-#: ../../apps/launcher/src/library.tsx
 msgid "Sections"
 msgstr "Secciones"
 
@@ -10928,6 +10953,7 @@ msgid "Show group icons"
 msgstr ""
 
 #. Menu from a right-click on a library group: opens the Group by menu
+#. Menu from a right-click on a library group: opens the Group by menu
 #: ../../apps/launcher/src/library.tsx
 msgid "Show group options"
 msgstr ""
@@ -11066,6 +11092,11 @@ msgstr "Mostrar qué hacen los botones en la parte inferior mientras haya un con
 #: ../../apps/launcher/src/tag-settings.tsx
 msgid "Showing"
 msgstr "Visibles"
+
+#. placeholder {0}: listed.length
+#: ../../apps/launcher/src/library.tsx
+msgid "Showing {0} of {tabTotal}"
+msgstr ""
 
 #: ../../apps/launcher/src/tv/views/AppOptionsDrawer.tsx
 msgid "Shown in Discover."
@@ -12359,6 +12390,10 @@ msgstr ""
 msgid "These old copies moved safely, but some of their files were in use and stayed behind. You can delete them:"
 msgstr "Estas copias anteriores se movieron de forma segura, pero algunos de sus archivos estaban en uso y se quedaron. Puedes borrarlos:"
 
+#: ../../apps/launcher/src/detail.tsx
+msgid "These releases come directly from {host}. Quiver hasn't checked them, so install only from sources you trust."
+msgstr ""
+
 #: ../../apps/launcher/src/saves-tab.tsx
 msgid "These saves are too big for cloud saves ({max}). They're backed up on this computer only."
 msgstr "Estas partidas son demasiado grandes para la nube ({max}). Solo se respaldan en esta computadora."
@@ -12556,6 +12591,10 @@ msgstr "Esta versión solo viene como instalador de Windows (MSI). Desinstala la
 #: ../../apps/launcher/src/detail.tsx
 msgid "This release was withdrawn, so it doesn't link its files. Installing it asks you to accept the risk first."
 msgstr "Esta versión fue retirada, así que no enlaza sus archivos. Para instalarla, primero tienes que aceptar el riesgo."
+
+#: ../../apps/launcher/src/detail.tsx
+msgid "This repository doesn't have any releases yet."
+msgstr ""
 
 #: ../../apps/launcher/src/own.tsx
 #: ../../apps/launcher/src/store.tsx
@@ -12886,6 +12925,11 @@ msgstr "Desfijar e instalar {version}"
 
 #: ../../apps/launcher/src/tv/views/AppOptionsDrawer.tsx
 msgid "Unpin from Home"
+msgstr ""
+
+#. Menu from a right-click on a library group: stops pinning it to the top
+#: ../../apps/launcher/src/library.tsx
+msgid "Unpin group"
 msgstr ""
 
 #. Controller hint: what Confirm does on an app selected in the library, taking it out of those selected
@@ -13377,6 +13421,10 @@ msgstr "Opciones de vista"
 #: ../../apps/launcher/src/card-menu.tsx
 msgid "View repository"
 msgstr "Ver repositorio"
+
+#: ../../apps/launcher/src/detail.tsx
+msgid "View repository on {host}"
+msgstr ""
 
 #: ../../apps/launcher/src/tv/views/TvWaysToPlay.tsx
 msgid "Viewing"

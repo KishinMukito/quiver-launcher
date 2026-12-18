@@ -2,7 +2,7 @@ import { ApiError } from "../errors";
 import { inferPlatform } from "../platform";
 import type { Release } from "../index";
 import { refusal } from "./refusal";
-import type { RepositoryProvider, RepositoryRef } from "./types";
+import type { RepositoryInfo, RepositoryProvider, RepositoryRef } from "./types";
 
 /** Gitea, Forgejo and Codeberg share this API; Gogs is close enough for releases. */
 type RawRelease = {
@@ -106,6 +106,46 @@ export const giteaProvider: RepositoryProvider = {
       if (response.status !== 404) throw fail(response);
     }
     return null;
+  },
+  async info(ref, ctx): Promise<RepositoryInfo | null> {
+    const host = hostOf(ref);
+    const base = giteaProvider.apiBase(host);
+    const [owner, name] = splitRepository(ref.repository);
+    const fail = (response: Response) => giteaError(response, Boolean(ctx.token?.trim()), host);
+    const response = await ctx.fetch(`${base}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(name)}`, {
+      headers: { Accept: "application/json", ...authOf(ctx.token) },
+    });
+    if (response.status === 404) return null;
+    if (!response.ok) throw fail(response);
+    type RawRepo = {
+      description?: string | null;
+      owner?: { username?: string; login?: string };
+      stars_count?: number;
+      forks_count?: number;
+      open_issues_count?: number;
+      language?: string | null;
+      archived?: boolean;
+      default_branch?: string;
+      updated_at?: string | null;
+      website?: string | null;
+    };
+    const r = (await response.json()) as RawRepo;
+    const pushedAt = time(r.updated_at ?? undefined);
+    const author = r.owner?.username?.trim() || r.owner?.login?.trim();
+    const rawSite = r.website?.trim();
+    const homepage = rawSite && /^https?:\/\//i.test(rawSite) ? rawSite : undefined;
+    return {
+      ...(r.description?.trim() ? { description: r.description.trim() } : {}),
+      ...(author ? { author } : {}),
+      ...(typeof r.stars_count === "number" ? { stars: r.stars_count } : {}),
+      ...(typeof r.forks_count === "number" ? { forks: r.forks_count } : {}),
+      ...(typeof r.open_issues_count === "number" ? { openIssues: r.open_issues_count } : {}),
+      ...(r.language?.trim() ? { language: r.language.trim() } : {}),
+      ...(typeof r.archived === "boolean" ? { archived: r.archived } : {}),
+      ...(r.default_branch?.trim() ? { defaultBranch: r.default_branch.trim() } : {}),
+      ...(pushedAt > 0 ? { pushedAt } : {}),
+      ...(homepage ? { homepage } : {}),
+    };
   },
   async rateLimit(ref, ctx) {
     const host = hostOf(ref);

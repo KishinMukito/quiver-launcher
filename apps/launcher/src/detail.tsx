@@ -3,14 +3,14 @@
  * releases, the project's details, shortcuts, picking another version, and
  * the player's tags.
  */
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ArrowUpRight, BadgeCheck, Ban, Check, ChevronDown, CircleCheck, CircleX, Copy, Download, ExternalLink, GitBranch, Github, Gitlab, History, Monitor, Package, Pin, ShieldAlert, ShieldCheck, ShieldX, ThumbsUp, TriangleAlert, X } from "lucide-react";
 import { FaSteam } from "react-icons/fa6";
 import { msg, plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { MessageDescriptor } from "@lingui/core";
-import { ApiError, providerFor, type Asset, type Checking, type Client, type DeveloperProfile, type Detail, type Entry, type HistoryRelease, type Os, type Page, type Readme as ReadmeText, type Release, type ReleaseScan, type RepositoryRef, type Withdrawn } from "@quiverlauncher/api";
+import { ApiError, providerFor, type Asset, type Checking, type Client, type DeveloperProfile, type Detail, type Entry, type HistoryRelease, type Os, type Page, type Readme as ReadmeText, type Release, type ReleaseScan, type RepoStats, type RepositoryInfo, type RepositoryRef, type Withdrawn } from "@quiverlauncher/api";
 import { OS_NAMES, ReleaseBadge, alertTitles, badgeState, fullDate, platformList, tagLabel } from "@quiverlauncher/ui";
 import { AiUseCompactRow, AiUseEvidencePanel } from "@quiverlauncher/ui/ai-use";
 import { AppDetailsCard } from "@quiverlauncher/ui/app-details";
@@ -34,6 +34,10 @@ import { haloMoved } from "./spatial";
 
 export type Source = RepositoryRef & { url: string };
 
+/** Stable cache key for a repository source. */
+export const sourceKey = (source: Pick<RepositoryRef, "provider" | "host" | "repository">) =>
+  `${source.provider}|${(source.host ?? "").toLowerCase()}|${source.repository.toLowerCase()}`;
+
 /** What a source's host is called on screen. */
 export const providerName = (provider: string, host?: string) =>
   provider === "github" ? "GitHub" : provider === "gitlab" ? "GitLab" : provider === "gitea" ? "Gitea / Forgejo" : provider === "bitbucket" ? "Bitbucket" : host ?? provider;
@@ -47,11 +51,16 @@ const sourceOf = (provider: string, repository?: string, host?: string): Source 
 };
 
 /**
- * The app's page on the site, and where its code lives. Each is undefined
- * while loading, null when there's none (apps the player added have no page).
+ * The app's page on the site, where its code lives, and (for manually added
+ * repository apps) cached upstream repository metadata. Each is undefined while
+ * loading, null when there's none.
  */
-export function useAppDetail(entry: Entry): { source: Source | null | undefined; detail: Detail | null | undefined } {
-  const { client, library } = useLauncher();
+export function useAppDetail(entry: Entry): {
+  source: Source | null | undefined;
+  detail: Detail | null | undefined;
+  repoInfo: RepositoryInfo | null | undefined;
+} {
+  const { client, library, providers } = useLauncher();
   const custom = library.find((i) => i.id === entry.id)?.custom;
   const own = isCustom(entry.id) || isLocal(entry.id);
   // One asked ahead (app-memory.ts) draws the page whole at once.
@@ -67,17 +76,50 @@ export function useAppDetail(entry: Entry): { source: Source | null | undefined;
     );
     return () => void (live = false);
   }, [client, entry.slug, own]);
-  const source = custom
-    ? sourceOf(custom.provider, custom.repository, custom.host)
+  const srcProvider = custom
+    ? custom.provider
     : isCustom(entry.id)
-      ? (() => {
-          const app = fromKey(entry.id);
-          return sourceOf(app.provider, app.repository, app.host);
-        })()
-      : detail === undefined
-        ? undefined
-        : detail && sourceOf(detail.project.provider, detail.project.repository, detail.project.host);
-  return { source, detail };
+      ? fromKey(entry.id).provider
+      : detail?.project.provider;
+  const srcRepo = custom
+    ? custom.repository
+    : isCustom(entry.id)
+      ? fromKey(entry.id).repository
+      : detail?.project.repository;
+  const srcHost = custom
+    ? custom.host
+    : isCustom(entry.id)
+      ? fromKey(entry.id).host
+      : detail?.project.host;
+  const waitingDetail = !custom && !isCustom(entry.id) && detail === undefined;
+  // Memoized by primitives so downstream effects (README, metadata, releases) never refetch on re-renders.
+  const source = useMemo(
+    () => (waitingDetail ? undefined : srcProvider ? sourceOf(srcProvider, srcRepo, srcHost) : null),
+    [waitingDetail, srcProvider, srcRepo, srcHost],
+  );
+  const customKey = isCustom(entry.id) && source ? sourceKey(source) : undefined;
+  const [repoInfo, setRepoInfo] = useState<RepositoryInfo | null | undefined>(() =>
+    customKey ? keptAnswer<RepositoryInfo | null>(appKey.repoInfo(customKey)) : null,
+  );
+  useEffect(() => {
+    if (!customKey || !source) {
+      setRepoInfo(null);
+      return;
+    }
+    const cached = keptAnswer<RepositoryInfo | null>(appKey.repoInfo(customKey));
+    if (cached !== undefined) {
+      setRepoInfo(cached);
+      return;
+    }
+    setRepoInfo(undefined);
+    let live = true;
+    answer(appKey.repoInfo(customKey), () => providers.info(source)).then(
+      (info) => live && setRepoInfo(info),
+      () => live && setRepoInfo(null),
+    );
+    return () => void (live = false);
+  }, [customKey, providers, source]);
+  return { source, detail, repoInfo };
 }
 
 /** The catalog's apps for one the player added from its repository, once the catalog lists it. */
@@ -192,18 +234,54 @@ export function prefetchHistory(client: Client, slug: string) {
 /**
  * Every release of the app's repository, newest first, verified or not, as
  * the website's Releases tab lists them: 10, then 10 more at a time. A site
- * that doesn't list them all yet gives its verified ones. Asked for once
- * `on`; one asked ahead (prefetchHistory) shows at once, `on` or not.
+ * that doesn't list them all yet gives its verified ones. For manually added
+ * repository apps (`isCustom`), fetches releases straight from the host on
+ * demand and caches them in `app-memory.ts`. Asked for once `on`; one asked
+ * ahead (prefetchHistory) shows at once, `on` or not.
  */
-export function useReleaseHistory(entry: Entry, on: boolean) {
-  const { client } = useLauncher();
-  const [kept] = useState(() => keptAnswer<Page<HistoryRelease>>(appKey.history(entry.slug)));
-  const [all, setAll] = useState<HistoryRelease[] | undefined>(kept?.items);
+export function useReleaseHistory(entry: Entry, on: boolean, source?: Source | null) {
+  const { client, providers } = useLauncher();
+  const custom = isCustom(entry.id);
+  const customKey = custom && source ? sourceKey(source) : undefined;
+  const [kept] = useState(() =>
+    custom
+      ? customKey
+        ? keptAnswer<HistoryRelease[]>(appKey.repoReleases(customKey))
+        : undefined
+      : keptAnswer<Page<HistoryRelease>>(appKey.history(entry.slug))?.items,
+  );
+  const [all, setAll] = useState<HistoryRelease[] | undefined>(kept);
   const [shown, setShown] = useState(HISTORY_SHOWN);
-  const [next, setNext] = useState<string | null>(kept && !kept.isDone ? kept.nextCursor : null);
+  const [next, setNext] = useState<string | null>(() => {
+    if (custom) return null;
+    const page = keptAnswer<Page<HistoryRelease>>(appKey.history(entry.slug));
+    return page && !page.isDone ? page.nextCursor : null;
+  });
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   function load(cursor: string | null) {
     setLoading(true);
+    setError(null);
+    if (custom) {
+      if (!source || !customKey) {
+        setAll([]);
+        setLoading(false);
+        return;
+      }
+      answer(appKey.repoReleases(customKey), () => providers.releases(source, 30).then((list) => list.map(asHistory))).then(
+        (list) => {
+          setAll(list);
+          setNext(null);
+          setLoading(false);
+        },
+        (e: unknown) => {
+          setAll((list) => list ?? []);
+          setError(e instanceof Error ? e.message : String(e));
+          setLoading(false);
+        },
+      );
+      return;
+    }
     (cursor ? historyPage(client, entry.slug, cursor) : historyFirst(client, entry.slug)).then(
       (page) => {
         setAll((list) => (cursor ? [...(list ?? []), ...page.items] : page.items));
@@ -215,11 +293,18 @@ export function useReleaseHistory(entry: Entry, on: boolean) {
   }
   useEffect(() => {
     setShown(HISTORY_SHOWN);
+    setError(null);
+    if (custom && customKey) {
+      const cached = keptAnswer<HistoryRelease[]>(appKey.repoReleases(customKey));
+      if (cached !== undefined) setAll(cached);
+    }
     if (on) load(null);
-  }, [client, entry.slug, on]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [client, providers, entry.slug, custom, customKey, on]); // eslint-disable-line react-hooks/exhaustive-deps
   const items = all?.slice(0, shown);
   return {
     items,
+    all,
+    error,
     more: (all?.length ?? 0) > shown || Boolean(next),
     loading,
     loadMore: () => {
@@ -346,14 +431,38 @@ function useWindowHeight() {
  * from. `onArrived` hears once it came, or that there's none: what's under it waits for that, so it isn't pushed down. `tall`, with the
  * app's facts and More like this beside it rather than under it: more of it shows before Read more, most of the window's height.
  */
-export function Readme({ entry, source, asked, tall, onArrived }: { entry: Entry; source: Source | null | undefined; asked?: boolean; tall?: boolean; onArrived?: () => void }) {
+export function Readme({
+  entry,
+  source,
+  repoDescription,
+  asked,
+  tall,
+  onArrived,
+}: {
+  entry: Entry;
+  source: Source | null | undefined;
+  /** Repository description fetched from the upstream host for manually added apps. */
+  repoDescription?: string;
+  asked?: boolean;
+  tall?: boolean;
+  onArrived?: () => void;
+}) {
   const windowHeight = useWindowHeight();
   const { client, providers, settings, config, installs } = useLauncher();
+  const custom = isCustom(entry.id);
+  const customKey = custom && source ? sourceKey(source) : undefined;
   // A kept copy, while quiverlauncher.com can't be reached: its pictures, and when it was kept. The site's copy, when
-  // one asked ahead came (app-memory.ts), is drawn with the page.
+  // one asked ahead came (app-memory.ts), is drawn with the page; custom repos cache their README by source key.
   const [readme, setReadme] = useState<(ReadmeText & { images?: Record<string, string>; keptAt?: number }) | null | undefined>(() =>
-    isCustom(entry.id) || isLocal(entry.id) ? undefined : (keptAnswer<ReadmeText | null>(appKey.readme(entry.slug)) ?? undefined),
+    isLocal(entry.id)
+      ? null
+      : custom
+        ? customKey
+          ? keptAnswer<ReadmeText | null>(appKey.repoReadme(customKey))
+          : undefined
+        : (keptAnswer<ReadmeText | null>(appKey.readme(entry.slug)) ?? undefined),
   );
+  const [error, setError] = useState<string | null>(null);
   const start = useRef<HTMLSpanElement>(null);
   const arrived = readme !== undefined;
   useEffect(() => {
@@ -368,38 +477,94 @@ export function Readme({ entry, source, asked, tall, onArrived }: { entry: Entry
   useEffect(() => {
     if (source === undefined || isLocal(entry.id)) return;
     let live = true;
-    const upstream = () => (source ? providers.readme(source) : Promise.resolve(null)).catch(() => null);
+    setError(null);
     const cache = cacheOf(settings.cache, config.cacheDir ?? "");
     void (async () => {
+      if (custom) {
+        if (!source || !customKey) {
+          if (live) setReadme(null);
+          return;
+        }
+        try {
+          const online = await answer(appKey.repoReadme(customKey), () => providers.readme(source));
+          if (live) setReadme(online);
+        } catch (e) {
+          if (live) {
+            setError(e instanceof Error ? e.message : String(e));
+            setReadme(null);
+          }
+        }
+        return;
+      }
+      const upstream = () => (source ? providers.readme(source) : Promise.resolve(null)).catch(() => null);
       // The site's copy, else straight from its host, as ever: always the newest there is, when either answers.
-      const site = isCustom(entry.id) ? undefined : await answer(appKey.readme(entry.slug), () => client.readme(entry.slug)).then((r) => ({ r, reached: true }), () => ({ r: null, reached: false }));
-      const online = site?.r ?? (await upstream());
+      const site = await answer(appKey.readme(entry.slug), () => client.readme(entry.slug)).then(
+        (r) => ({ r, reached: true }),
+        () => ({ r: null, reached: false }),
+      );
+      const online = site.r ?? (await upstream());
       if (online) {
         if (live) setReadme(online);
         // Kept for the download cache's apps, in place of the copy before when it changed.
-        if (!isCustom(entry.id) && keepsReadme(cache, entry.id, Boolean(installs[entry.id])))
+        if (keepsReadme(cache, entry.id, Boolean(installs[entry.id])))
           void native.cacheReadmeSave(cache.dir, entry.id, entry.slug, online, readmeImages(online.markdown, online)).catch(() => {});
         return;
       }
       // Only when the site couldn't be reached at all (not when it has none): the copy the cache keeps.
-      const kept = site && !site.reached && cache.on ? await native.cacheReadmeRead(cache.dir, entry.id, entry.slug).catch(() => null) : null;
+      const kept = !site.reached && cache.on ? await native.cacheReadmeRead(cache.dir, entry.id, entry.slug).catch(() => null) : null;
       if (live) setReadme(kept);
     })();
     return () => void (live = false);
-  }, [client, providers, entry.id, entry.slug, source]); // eslint-disable-line react-hooks/exhaustive-deps
-  // No README: what the catalog says about it, as on the website.
-  if (readme === null && entry.description.trim() && !isLocal(entry.id))
+  }, [client, providers, entry.id, entry.slug, custom, customKey, source]); // eslint-disable-line react-hooks/exhaustive-deps
+  const host = source && providerName(source.provider, source.host);
+  // Loading state for custom repository README fetches so the Overview never flashes empty.
+  if (custom && source && readme === undefined) {
+    return (
+      <section className="readme rounded-lg border border-line bg-panel px-[30px] py-[26px]" aria-busy="true">
+        {top}
+        <div className="readme-top mb-2.5 flex flex-wrap items-baseline justify-between gap-x-[15px] gap-y-1.5">
+          <h2 className="mb-0 text-lg font-semibold">README</h2>
+          <a className="readme-full inline-flex items-center gap-[3px] text-[13px] text-link no-underline hover:underline" href={source.url}>
+            <Trans>View full README on {host}</Trans>
+            <ArrowUpRight size={13} aria-hidden="true" />
+          </a>
+        </div>
+        <div className="flex items-center gap-2.5 py-4 text-[13px] text-muted" role="status">
+          <span className="spinner" />
+          <span><Trans>Loading README from {host}…</Trans></span>
+        </div>
+      </section>
+    );
+  }
+  // No README: repository description (for custom apps) or what the catalog says about it.
+  if (readme === null && !isLocal(entry.id) && (repoDescription?.trim() || entry.description.trim() || error)) {
+    const primary = repoDescription?.trim() || entry.description.trim();
+    const secondary = repoDescription?.trim() && entry.description.trim() ? entry.description.trim() : undefined;
     return (
       <section className="readme rounded-lg border border-line bg-panel px-[30px] py-[26px]">
         {top}
-        <h2 className="mb-2.5 text-lg font-semibold">
-          <Trans>About this app</Trans>
-        </h2>
-        <p className="detail-description whitespace-pre-line text-sm leading-[1.7] text-text-2">{entry.description}</p>
+        <div className="readme-top mb-2.5 flex flex-wrap items-baseline justify-between gap-x-[15px] gap-y-1.5">
+          <h2 className="mb-0 text-lg font-semibold">
+            <Trans>About this app</Trans>
+          </h2>
+          {custom && source && (
+            <a className="readme-full inline-flex items-center gap-[3px] text-[13px] text-link no-underline hover:underline" href={source.url}>
+              <Trans>View repository on {host}</Trans>
+              <ArrowUpRight size={13} aria-hidden="true" />
+            </a>
+          )}
+        </div>
+        {primary && <p className="detail-description whitespace-pre-line text-sm leading-[1.7] text-text-2">{primary}</p>}
+        {secondary && <p className="mt-3 mb-0 text-xs leading-relaxed text-muted">{secondary}</p>}
+        {error && (
+          <p className="mt-3 mb-0 rounded-lg border border-line bg-field px-3 py-2 text-xs leading-relaxed text-muted" role="note">
+            <Trans>Couldn&apos;t load README from {host}: {error}</Trans>
+          </p>
+        )}
       </section>
     );
+  }
   if (!readme) return null;
-  const host = source && providerName(source.provider, source.host);
   return (
     <section className="readme rounded-lg border border-line bg-panel px-[30px] py-[26px]">
       {top}
@@ -469,6 +634,7 @@ function ReleaseCard({
   canInstallFile,
   platformOnly = false,
   matchesPlatform,
+  unchecked = false,
 }: {
   entryId: string;
   /** A withdrawn one is blocked (withdrawnAsBlocked), with why. */
@@ -495,6 +661,8 @@ function ReleaseCard({
   platformOnly?: boolean;
   /** Native platform predicate used when `platformOnly` is enabled (defaults to `runsHere`). */
   matchesPlatform?: (asset: Asset) => boolean;
+  /** True for manually added repository apps whose releases aren't verified by Quiver. */
+  unchecked?: boolean;
 }) {
   const { state, scan, withdrawn, version } = release;
   const keepForPlatform = matchesPlatform ?? runsHere;
@@ -562,8 +730,8 @@ function ReleaseCard({
               </span>
             )}
           </span>
-          {/* One status each: Withdrawn says it all, in place of Blocked. */}
-          {!withdrawn && (
+          {/* One status each: Withdrawn says it all, in place of Blocked; unchecked custom apps omit Quiver's verification badge. */}
+          {!withdrawn && !unchecked && (
             <ReleaseBadge
               state={offered || checking ? state : badgeState(release)}
               label={
@@ -1168,21 +1336,23 @@ export function ReleasesTab({
   const fits = (a: Asset) => runsHere(a, config.os, config.arch);
   const matchesPlatform = (a: Asset) => fits(a) && (a.os === config.os || a.os === "unknown");
   const canInstallFile = (a: Asset) => installable([a], config.os).length > 0;
+  const unchecked = isCustom(entry.id);
   // What players said of each version, from the newest feedback: the first page, the one address the site keeps for every launcher.
   const [said, setSaid] = useState<Map<string, Said>>(new Map());
   useEffect(() => {
+    if (unchecked || !entry.slug) return;
     let live = true;
     client.reviews(entry.slug, null, 10).then(
       (page) => live && setSaid(saidOf(page.items)),
       () => undefined,
     );
     return () => void (live = false);
-  }, [client, entry.slug]);
+  }, [client, entry.slug, unchecked]);
   const custom = library.find((i) => i.id === entry.id)?.custom;
   const host = custom ? providerName(custom.provider, custom.host) : providerName(detail?.project.provider ?? "github", detail?.project.host);
   // A withdrawn release is blocked, whatever the site still says of it.
   const releases = items && withdrawnAsBlocked<HistoryRelease & { withdrawn?: Withdrawn }>(items, (r) => r.version, detail?.withdrawn);
-  const newestVerified = releases?.find((r) => r.state === "verified");
+  const newestOpen = unchecked ? releases?.[0] : releases?.find((r) => r.state === "verified");
   // Put in the sentence by name, as it was on the page's top.
   const checkingVersion = checking?.version;
   // With Newest right away, the release that's this install's update though its wait isn't over.
@@ -1243,8 +1413,8 @@ export function ReleasesTab({
   const isInstalledRelease = (release: HistoryRelease) => Boolean(install && !install.local && bare(install.version) === bare(release.version));
 
   const renderReleaseCard = (release: HistoryRelease & { withdrawn?: Withdrawn }) => {
-    // The newest verified release starts open; the others fold.
-    const open = (release === newestVerified || (openVersion !== undefined && bare(release.version) === bare(openVersion))) !== toggled.has(release.releaseId);
+    // The newest verified release (or newest release for custom repos) starts open; the others fold.
+    const open = (release === newestOpen || (openVersion !== undefined && bare(release.version) === bare(openVersion))) !== toggled.has(release.releaseId);
     // A fresh set each time: React may run this twice, so it mustn't change the one it's given.
     const flip = () =>
       setToggled((prev) => {
@@ -1271,6 +1441,7 @@ export function ReleasesTab({
         matchesPlatform={matchesPlatform}
         canInstallFile={canInstallFile}
         platformOnly={filters.platformOnly}
+        unchecked={unchecked}
         {...facts}
       />
     );
@@ -1282,7 +1453,9 @@ export function ReleasesTab({
       {/* How releases are offered, first: the notices under it are about this app's own. */}
       {releases && releases.length > 0 && (
         <p className="muted release-intro mt-0 mb-3 text-[13px] text-muted">
-          {settings.appUpdates === "newest" ? (
+          {unchecked ? (
+            <Trans>These releases come directly from {host}. Quiver hasn&apos;t checked them, so install only from sources you trust.</Trans>
+          ) : settings.appUpdates === "newest" ? (
             <Trans>Apps are set to update to the newest release right away (Settings, Updates), so Quiver Launcher offers an app&apos;s newest release as soon as it&apos;s out, without the 48-hour wait. A release marked Not offered or Blocked installs only if you choose it and confirm. Quiver Launcher checks that every download hasn&apos;t changed since its release came out.</Trans>
           ) : (
             <Trans>Quiver Launcher offers a release once each of its files has been out for 48 hours, so there was time for a bad upload to be spotted and withdrawn. A release marked Not offered or Blocked installs only if you choose it and confirm. Quiver Launcher checks that every download hasn&apos;t changed since its release came out. If a file is replaced after that, the new one waits its own 48 hours.</Trans>
@@ -1347,12 +1520,32 @@ export function ReleasesTab({
       ) : releases.length === 0 ? (
         <div className="empty compact panel flex flex-col items-center gap-3 rounded-lg border border-line bg-panel px-5 py-8 text-center text-muted">
           <Package size={28} />
-          <h3 className="text-strong">
-            <Trans>Releases are being cataloged</Trans>
-          </h3>
-          <p>
-            <Trans>There are no releases yet. Check the upstream project for downloads.</Trans>
-          </p>
+          {history.error ? (
+            <>
+              <h3 className="text-strong">
+                <Trans>Couldn&apos;t load releases</Trans>
+              </h3>
+              <p>{history.error}</p>
+            </>
+          ) : unchecked ? (
+            <>
+              <h3 className="text-strong">
+                <Trans>No releases found</Trans>
+              </h3>
+              <p>
+                <Trans>This repository doesn&apos;t have any releases yet.</Trans>
+              </p>
+            </>
+          ) : (
+            <>
+              <h3 className="text-strong">
+                <Trans>Releases are being cataloged</Trans>
+              </h3>
+              <p>
+                <Trans>There are no releases yet. Check the upstream project for downloads.</Trans>
+              </p>
+            </>
+          )}
         </div>
       ) : timelineRows.length === 0 ? (
         <div className="panel rounded-xl border border-line bg-panel p-5 text-center text-sm text-muted">
@@ -1678,20 +1871,29 @@ export function DeveloperLink({ developer, name, own, badges }: { developer: { k
 export function ProjectDetails({
   entry,
   detail,
+  repoInfo,
   source,
   latestHistory,
+  customReleases,
   onOpenReleases,
   hideFeatures = false,
+  unchecked = false,
 }: {
   entry: Entry;
   detail: Detail | null | undefined;
+  /** Upstream repository metadata for manually added repository apps. */
+  repoInfo?: RepositoryInfo | null;
   source: Source | null | undefined;
   /** Latest cached release history entry, used to surface download size before unpacked size samples arrive. */
   latestHistory?: HistoryRelease;
+  /** Full cached upstream releases for manually added repository apps (populates release count when loaded). */
+  customReleases?: HistoryRelease[];
   /** Jumps straight to the Releases tab from Latest version / Releases rows. */
   onOpenReleases?: () => void;
   /** Skip the Features subsection when the hero already shows them inline. */
   hideFeatures?: boolean;
+  /** True for manually added repository apps (omits catalog-only rows such as AI use). */
+  unchecked?: boolean;
 }) {
   const { config, settings, setSettings } = useLauncher();
   const open = !settings.projectDetailsClosed;
@@ -1706,6 +1908,28 @@ export function ProjectDetails({
   const downloadBytes = matchingAsset?.size ?? fallbackAsset?.size;
   const ai = detail?.project.aiUse;
   const [evidence, setEvidence] = useState(false);
+  const customRepoStats: RepoStats | undefined = useMemo(() => {
+    if (!unchecked) return undefined;
+    const stats: RepoStats = {
+      ...(repoInfo?.stars !== undefined ? { stars: repoInfo.stars } : {}),
+      ...(repoInfo?.forks !== undefined ? { forks: repoInfo.forks } : {}),
+      ...(repoInfo?.openIssues !== undefined ? { openIssues: repoInfo.openIssues } : {}),
+      ...(repoInfo?.license ? { license: repoInfo.license } : {}),
+      ...(repoInfo?.licenseName ? { licenseName: repoInfo.licenseName } : {}),
+      ...(repoInfo?.language ? { language: repoInfo.language } : {}),
+      ...(repoInfo?.archived !== undefined ? { archived: repoInfo.archived } : {}),
+      ...(repoInfo?.pushedAt !== undefined ? { pushedAt: repoInfo.pushedAt } : {}),
+      ...(repoInfo?.homepage ? { homepage: repoInfo.homepage } : {}),
+      ...(customReleases && customReleases.length > 0 ? { releaseCount: customReleases.length } : {}),
+      ...(customReleases && customReleases.length > 0 && customReleases.length < 30
+        ? {
+            firstReleaseAt: customReleases.reduce((oldest, r) => (r.releasedAt > 0 && r.releasedAt < oldest ? r.releasedAt : oldest), Infinity),
+          }
+        : {}),
+    };
+    if (stats.firstReleaseAt === Infinity) delete stats.firstReleaseAt;
+    return Object.keys(stats).length > 0 ? stats : undefined;
+  }, [unchecked, repoInfo, customReleases]);
 
   return (
     <AppDetailsCard
@@ -1716,10 +1940,10 @@ export function ProjectDetails({
       downloadBytes={downloadBytes}
       preferredOs={config.os}
       supportedOS={entry.supportedOS}
-      repoStats={detail?.repoStats}
+      repoStats={detail?.repoStats ?? customRepoStats}
       launcherStats={detail?.launcherStats}
       repoUrl={source?.url}
-      websiteUrl={detail?.project.website}
+      websiteUrl={detail?.project.website ?? repoInfo?.homepage}
       onOpenUrl={(url) => void native.openUrl(url)}
       onOpenReleases={onOpenReleases}
       sourceSlot={
@@ -1739,7 +1963,7 @@ export function ProjectDetails({
         ) : undefined
       }
       aiUseSlot={
-        detail === undefined ? (
+        unchecked ? undefined : detail === undefined ? (
           <span className="muted">…</span>
         ) : (
           <AiUseCompactRow ai={ai} evidenceOpen={evidence} onToggleEvidence={() => setEvidence(!evidence)} />
@@ -1747,8 +1971,8 @@ export function ProjectDetails({
       }
       bottomSlot={
         <>
-          {evidence && ai && <AiUseEvidencePanel ai={ai} />}
-          {!hideFeatures && entry.projectType === "port" && <Features entry={entry} />}
+          {!unchecked && evidence && ai && <AiUseEvidencePanel ai={ai} />}
+          {!unchecked && !hideFeatures && entry.projectType === "port" && <Features entry={entry} />}
         </>
       }
     />

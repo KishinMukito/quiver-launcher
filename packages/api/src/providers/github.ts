@@ -2,7 +2,7 @@ import { ApiError } from "../errors";
 import { inferPlatform } from "../platform";
 import type { RateLimit, Readme, Release } from "../index";
 import { refusal } from "./refusal";
-import type { RepositoryProvider, RepositoryRef } from "./types";
+import type { RepositoryInfo, RepositoryProvider, RepositoryRef } from "./types";
 
 /** Without a token GitHub allows a network 60 requests an hour (a token, 5,000). */
 const githubError = (response: Response, token: boolean) => refusal(response, token, "GitHub", "x-ratelimit");
@@ -107,6 +107,44 @@ export function createGithub(base = "https://api.github.com", token?: string, fe
         htmlBase: `https://${host === "api.github.com" ? "github.com" : host}/${repository}/blob/HEAD/`,
       };
     },
+    /** The repository's metadata (description, stars, license, homepage, author), or null when not found. */
+    async info(repository: string): Promise<RepositoryInfo | null> {
+      const response = await fetchImpl(`${base}/repos/${repository}`, { headers: { Accept: "application/vnd.github+json", ...auth } });
+      if (response.status === 404) return null;
+      if (!response.ok) throw fail(response);
+      type RawRepo = {
+        description?: string | null;
+        owner?: { login?: string };
+        stargazers_count?: number;
+        forks_count?: number;
+        open_issues_count?: number;
+        license?: { spdx_id?: string | null; name?: string | null } | null;
+        language?: string | null;
+        topics?: string[];
+        archived?: boolean;
+        default_branch?: string;
+        pushed_at?: string | null;
+        homepage?: string | null;
+      };
+      const r = (await response.json()) as RawRepo;
+      const pushedAt = Date.parse(r.pushed_at ?? "") || 0;
+      const homepage = normalizeHomepage(r.homepage);
+      return {
+        ...(r.description?.trim() ? { description: r.description.trim() } : {}),
+        ...(r.owner?.login?.trim() ? { author: r.owner.login.trim() } : {}),
+        ...(typeof r.stargazers_count === "number" ? { stars: r.stargazers_count } : {}),
+        ...(typeof r.forks_count === "number" ? { forks: r.forks_count } : {}),
+        ...(typeof r.open_issues_count === "number" ? { openIssues: r.open_issues_count } : {}),
+        ...(r.license?.spdx_id?.trim() ? { license: r.license.spdx_id.trim() } : {}),
+        ...(r.license?.name?.trim() ? { licenseName: r.license.name.trim() } : {}),
+        ...(r.language?.trim() ? { language: r.language.trim() } : {}),
+        ...(Array.isArray(r.topics) && r.topics.length ? { topics: r.topics } : {}),
+        ...(typeof r.archived === "boolean" ? { archived: r.archived } : {}),
+        ...(r.default_branch?.trim() ? { defaultBranch: r.default_branch.trim() } : {}),
+        ...(pushedAt > 0 ? { pushedAt } : {}),
+        ...(homepage ? { homepage } : {}),
+      };
+    },
     /** The hourly limit, for the token if there is one; asking doesn't count against it. A 401 ApiError when GitHub refuses the token. */
     async rateLimit(): Promise<RateLimit> {
       const response = await fetchImpl(`${base}/rate_limit`, { headers: { Accept: "application/vnd.github+json", ...auth } });
@@ -115,6 +153,19 @@ export function createGithub(base = "https://api.github.com", token?: string, fe
       return { limit: resources.core.limit, remaining: resources.core.remaining, resetAt: resources.core.reset * 1000 };
     },
   };
+}
+
+function normalizeHomepage(value?: string | null): string | undefined {
+  const raw = value?.trim();
+  if (!raw) return undefined;
+  const withScheme = /^https?:\/\//i.test(raw) ? raw : raw.includes(".") && !/\s/.test(raw) ? `https://${raw}` : undefined;
+  if (!withScheme) return undefined;
+  try {
+    const u = new URL(withScheme);
+    return u.protocol === "http:" || u.protocol === "https:" ? u.href : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 export type Github = ReturnType<typeof createGithub>;
@@ -128,6 +179,7 @@ export const githubProvider: RepositoryProvider = {
   apiBase: (host) => (host === "github.com" ? "https://api.github.com" : `https://${host}/api/v3`),
   releases: (ref, ctx, count) => createGithub(githubProvider.apiBase(hostOf(ref)), ctx.token, ctx.fetch).releases(ref.repository, count),
   readme: (ref, ctx) => createGithub(githubProvider.apiBase(hostOf(ref)), ctx.token, ctx.fetch).readme(ref.repository),
+  info: (ref, ctx) => createGithub(githubProvider.apiBase(hostOf(ref)), ctx.token, ctx.fetch).info(ref.repository),
   rateLimit: (ref, ctx) => createGithub(githubProvider.apiBase(hostOf(ref)), ctx.token, ctx.fetch).rateLimit(),
   webUrl: (ref) => `https://${hostOf(ref)}/${ref.repository}`,
   token: {

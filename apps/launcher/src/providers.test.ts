@@ -192,3 +192,95 @@ test("GitHub releases say which repository they're in now, after a rename or a m
   const releases = await githubProvider.releases({ provider: "github", repository: "harbourmasters/2ship2harkinian" }, { fetch });
   expect(releases.map((r) => r.repository)).toEqual(["2ship2harkinian/2ship2harkinian", undefined]);
 });
+
+test("providers read repository metadata (description, stars, license, homepage, author) and feed returns null", async () => {
+  const { fetch } = fakeFetch({
+    "https://api.github.com/repos/MormonFTP-hub/gt5-recomp": {
+      json: {
+        description: "Static recompilation of Gran Turismo 5",
+        owner: { login: "MormonFTP-hub" },
+        stargazers_count: 1420,
+        forks_count: 88,
+        open_issues_count: 12,
+        license: { spdx_id: "MIT", name: "MIT License" },
+        language: "C++",
+        topics: ["recomp", "ps3"],
+        archived: false,
+        default_branch: "main",
+        pushed_at: "2026-11-20T10:00:00Z",
+        homepage: "gt5recomp.example.org",
+      },
+    },
+    "https://gitlab.com/api/v4/projects/group%2Fport?license=true": {
+      json: {
+        description: "GitLab native port",
+        namespace: { name: "Port Team", path: "group" },
+        star_count: 75,
+        forks_count: 4,
+        open_issues_count: 3,
+        license: { key: "gpl-3.0", nickname: "GPL-3.0", name: "GNU General Public License v3.0" },
+        archived: false,
+        default_branch: "main",
+        last_activity_at: "2026-10-01T00:00:00Z",
+      },
+    },
+    "https://codeberg.org/api/v1/repos/dev/game": {
+      json: {
+        description: "Codeberg port",
+        owner: { username: "dev" },
+        stars_count: 42,
+        forks_count: 5,
+        open_issues_count: 1,
+        language: "Rust",
+        archived: false,
+        default_branch: "main",
+        updated_at: "2026-09-15T12:00:00Z",
+        website: "https://game.example.org",
+      },
+    },
+    "https://api.bitbucket.org/2.0/repositories/ws/proj": {
+      json: {
+        description: "Bitbucket port",
+        owner: { display_name: "Studio" },
+        language: "C",
+        mainbranch: { name: "master" },
+        updated_on: "2026-08-10T00:00:00Z",
+        website: "https://studio.example.org",
+      },
+    },
+  });
+  const providers = createProviders({ tokens: {}, fetch });
+  expect(await providers.info({ provider: "github", repository: "MormonFTP-hub/gt5-recomp" })).toEqual({
+    description: "Static recompilation of Gran Turismo 5",
+    author: "MormonFTP-hub",
+    stars: 1420,
+    forks: 88,
+    openIssues: 12,
+    license: "MIT",
+    licenseName: "MIT License",
+    language: "C++",
+    topics: ["recomp", "ps3"],
+    archived: false,
+    defaultBranch: "main",
+    pushedAt: Date.parse("2026-11-20T10:00:00Z"),
+    homepage: "https://gt5recomp.example.org/",
+  });
+  expect(await providers.info({ provider: "gitlab", repository: "group/port" })).toMatchObject({
+    description: "GitLab native port",
+    author: "Port Team",
+    stars: 75,
+    license: "GPL-3.0",
+  });
+  expect(await providers.info({ provider: "gitea", host: "codeberg.org", repository: "dev/game" })).toMatchObject({
+    description: "Codeberg port",
+    author: "dev",
+    stars: 42,
+    homepage: "https://game.example.org",
+  });
+  expect(await providers.info({ provider: "bitbucket", repository: "ws/proj" })).toMatchObject({
+    description: "Bitbucket port",
+    author: "Studio",
+    homepage: "https://studio.example.org",
+  });
+  expect(await providers.info({ provider: "feed", host: "example.com", repository: "releases.json" })).toBeNull();
+});

@@ -47,3 +47,12 @@ export function windowBox() {
   const s = boxZoom() / zoom();
   return { width: window.innerWidth * s, height: window.innerHeight * s };
 }
+
+/** Room reserved along the bottom of the window (controller hint bar), in a box's pixels. */
+export function bottomInset() {
+  const hints = document.querySelector<HTMLElement>(".pad-hints");
+  const h = hints?.getBoundingClientRect().height ?? 0;
+  if (h > 0) return h;
+  const raw = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--pad-hints")) || 0;
+  return raw * boxZoom();
+}

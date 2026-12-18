@@ -261,7 +261,7 @@ const GROUP_WORDS: Record<GroupBy, MessageDescriptor> = {
   status: msg({ message: "Status", comment: "Beside the library's Group by icon, one word: grouped by installed status" }),
 };
 
-export function GroupBySelect({ grid, inSearch }: { grid?: boolean; inSearch?: boolean }) {
+export function GroupBySelect({ grid, inSearch, compact }: { grid?: boolean; inSearch?: boolean; compact?: boolean }) {
   const { view, groupBy: picked, set } = useLibraryView();
   const { settings, setSettings } = useLauncher();
   const groupBy = grid ? gridGroupBy(picked) : picked;
@@ -301,10 +301,12 @@ export function GroupBySelect({ grid, inSearch }: { grid?: boolean; inSearch?: b
       role="group"
       className={
         inSearch
-          ? `search-filters search-groups relative mr-0 inline-flex h-8 shrink-0 cursor-pointer items-center justify-center rounded-[7px] border-0 bg-transparent p-0 text-text-3 transition-colors duration-200 hover:text-strong ${
-              groupBy ? "on filled with-word w-auto gap-[5px] px-2" : "w-8"
+          ? `search-filters search-groups relative mr-0 inline-flex ${compact ? "h-7 rounded-[6px]" : "h-8 rounded-[7px]"} shrink-0 cursor-pointer items-center justify-center border-0 bg-transparent p-0 text-text-3 transition-colors duration-200 hover:text-strong [&>svg]:transition-[color,fill] [&>svg]:duration-200 ${
+              groupBy
+                ? `on filled with-word w-auto ${compact ? "gap-1 px-1.5" : "gap-[5px] px-2"} [&>svg]:fill-current [&>svg]:text-link hover:[&>svg]:text-[color-mix(in_srgb,var(--link)_65%,white)]`
+                : `${compact ? "w-7" : "w-8"} [&>svg]:fill-[color-mix(in_srgb,var(--text-3)_22%,transparent)] [&>svg]:text-[color-mix(in_srgb,var(--text-3)_60%,transparent)] hover:[&>svg]:text-strong`
             }`
-          : `group-by-button inline-flex h-full min-h-[34px] cursor-pointer items-center gap-[7px] rounded-lg border-0 bg-transparent px-2.5 py-0 text-[13px] font-medium transition-colors duration-[60ms] hover:bg-field hover:text-strong aria-expanded:bg-[color-mix(in_srgb,var(--accent)_22%,transparent)] aria-expanded:text-strong [&>svg]:shrink-0 ${
+          : `group-by-button inline-flex h-[30px] cursor-pointer items-center gap-[7px] rounded-lg border-0 bg-transparent px-2.5 py-0 text-[13px] font-medium transition-colors duration-[60ms] hover:bg-field hover:text-strong aria-expanded:bg-[color-mix(in_srgb,var(--accent)_22%,transparent)] aria-expanded:text-strong [&>svg]:shrink-0 ${
               groupBy ? "on text-link [&>svg]:text-link" : "text-text-2 [&>svg]:text-muted"
             }`
       }
@@ -313,8 +315,8 @@ export function GroupBySelect({ grid, inSearch }: { grid?: boolean; inSearch?: b
         inSearch ? (
           <>
             {/* How they're grouped, in a word, after the icon (app.css): part of the same button, so a right-click on it opens the options too. */}
-            {groupBy && <span className="group-word order-1 translate-y-px font-[inherit] text-[13px] leading-none font-normal whitespace-nowrap text-text-2 opacity-65">{i18n._(GROUP_WORDS[groupBy])}</span>}
-            <Folder size={16} aria-hidden="true" />
+            {groupBy && <span className={`group-word order-1 translate-y-px font-[inherit] ${compact ? "text-[12px]" : "text-[13px]"} leading-none font-normal whitespace-nowrap text-text-2 opacity-75`}>{i18n._(GROUP_WORDS[groupBy])}</span>}
+            <Folder size={compact ? 15 : 16} aria-hidden="true" />
           </>
         ) : (
         <>
@@ -352,7 +354,7 @@ export function GroupBySelect({ grid, inSearch }: { grid?: boolean; inSearch?: b
               </button>,
             ];
           })}
-          {grid && <hr className="view-divider my-0.5 border-0 border-t border-line" />}
+          <hr className="view-divider my-0.5 border-0 border-t border-line" />
           {grid && (
             <label className={viewToggleClass(view.letterRows)} data-tip={t({ message: "Each first letter starts a row of its own, in each group. It needs the library sorted by a name, so turning it on sorts it by the game's name.", comment: "Tooltip in the library's View options: A new row for each letter, in Group by" })}>
               <input className={VIEW_SWITCH_CLASS} type="checkbox" checked={view.letterRows} onChange={(e) => letterRows(e.target.checked)} />
@@ -372,16 +374,14 @@ export function GroupBySelect({ grid, inSearch }: { grid?: boolean; inSearch?: b
               </span>
             </label>
           )}
-          {/* How each group looks: an icon before its name, a box behind it and its apps. Optional, off at first. */}
-          {grid && (
-            <label className={viewToggleClass(view.groupIcons)} data-tip={t({ message: "An icon before each group's name. For now every group has the same one.", comment: "Tooltip in the library's Group by menu: Show group icons" })}>
-              <input className={VIEW_SWITCH_CLASS} type="checkbox" checked={view.groupIcons} onChange={(e) => set({ groupIcons: e.target.checked })} />
-              <span className="toggle-text inline-flex min-w-0 items-center gap-[9px] [&>svg]:shrink-0 [&>svg]:text-muted">
-                <Folder size={15} aria-hidden="true" />
-                <Trans comment="Library Group by menu: an icon before each group's name">Show group icons</Trans>
-              </span>
-            </label>
-          )}
+          {/* How each group looks: shared between Grid and List where it applies. */}
+          <label className={viewToggleClass(view.groupIcons)} data-tip={t({ message: "An icon before each group's name. For now every group has the same one.", comment: "Tooltip in the library's Group by menu: Show group icons" })}>
+            <input className={VIEW_SWITCH_CLASS} type="checkbox" checked={view.groupIcons} onChange={(e) => set({ groupIcons: e.target.checked })} />
+            <span className="toggle-text inline-flex min-w-0 items-center gap-[9px] [&>svg]:shrink-0 [&>svg]:text-muted">
+              <Folder size={15} aria-hidden="true" />
+              <Trans comment="Library Group by menu: an icon before each group's name">Show group icons</Trans>
+            </span>
+          </label>
           {grid && (
             <label className={viewToggleClass(view.groupBoxes)} data-tip={t({ message: "A rounded box behind each group, its name and all its apps, so the groups stand apart.", comment: "Tooltip in the library's Group by menu: Group backgrounds" })}>
               <input className={VIEW_SWITCH_CLASS} type="checkbox" checked={view.groupBoxes} onChange={(e) => set({ groupBoxes: e.target.checked })} />
@@ -409,24 +409,20 @@ export function GroupBySelect({ grid, inSearch }: { grid?: boolean; inSearch?: b
               </span>
             </label>
           )}
-          {grid && (
-            <label className={viewToggleClass(view.shortNames)} data-tip={t({ message: "Consoles' groups under their short names: Nintendo DS is DS, Nintendo 64 is N64, PlayStation 2 is PS2.", comment: "Tooltip in the library's Group by menu: Shorten names" })}>
-              <input className={VIEW_SWITCH_CLASS} type="checkbox" checked={view.shortNames} onChange={(e) => set({ shortNames: e.target.checked })} />
-              <span className="toggle-text inline-flex min-w-0 items-center gap-[9px] [&>svg]:shrink-0 [&>svg]:text-muted">
-                <Type size={15} aria-hidden="true" />
-                <Trans comment="Library Group by menu: consoles' groups under their short names (DS, N64, PS2)">Shorten names</Trans>
-              </span>
-            </label>
-          )}
-          {grid && (
-            <label className={viewToggleClass(view.groupCounts)} data-tip={t({ message: "How many apps each group has, in a circle after its name.", comment: "Tooltip in the library's Group by menu: Show number of titles" })}>
-              <input className={VIEW_SWITCH_CLASS} type="checkbox" checked={view.groupCounts} onChange={(e) => set({ groupCounts: e.target.checked })} />
-              <span className="toggle-text inline-flex min-w-0 items-center gap-[9px] [&>svg]:shrink-0 [&>svg]:text-muted">
-                <Hash size={15} aria-hidden="true" />
-                <Trans comment="Library Group by menu: how many apps each group has, in a circle after its name">Show number of titles</Trans>
-              </span>
-            </label>
-          )}
+          <label className={viewToggleClass(view.shortNames)} data-tip={t({ message: "Consoles' groups under their short names: Nintendo DS is DS, Nintendo 64 is N64, PlayStation 2 is PS2.", comment: "Tooltip in the library's Group by menu: Shorten names" })}>
+            <input className={VIEW_SWITCH_CLASS} type="checkbox" checked={view.shortNames} onChange={(e) => set({ shortNames: e.target.checked })} />
+            <span className="toggle-text inline-flex min-w-0 items-center gap-[9px] [&>svg]:shrink-0 [&>svg]:text-muted">
+              <Type size={15} aria-hidden="true" />
+              <Trans comment="Library Group by menu: consoles' groups under their short names (DS, N64, PS2)">Shorten names</Trans>
+            </span>
+          </label>
+          <label className={viewToggleClass(view.groupCounts)} data-tip={t({ message: "How many apps each group has, in a circle after its name.", comment: "Tooltip in the library's Group by menu: Show number of titles" })}>
+            <input className={VIEW_SWITCH_CLASS} type="checkbox" checked={view.groupCounts} onChange={(e) => set({ groupCounts: e.target.checked })} />
+            <span className="toggle-text inline-flex min-w-0 items-center gap-[9px] [&>svg]:shrink-0 [&>svg]:text-muted">
+              <Hash size={15} aria-hidden="true" />
+              <Trans comment="Library Group by menu: how many apps each group has, in a circle after its name">Show number of titles</Trans>
+            </span>
+          </label>
         </div>
       )}
     </Popover>

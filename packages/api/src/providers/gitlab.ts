@@ -2,7 +2,7 @@ import { ApiError } from "../errors";
 import { inferPlatform } from "../platform";
 import type { RateLimit, Readme, Release } from "../index";
 import { refusal } from "./refusal";
-import type { RepositoryProvider, RepositoryRef } from "./types";
+import type { RepositoryInfo, RepositoryProvider, RepositoryRef } from "./types";
 
 /** Without a token GitLab allows a network 500 requests a minute on gitlab.com (a token, 2,000). */
 const gitlabError = (response: Response, token: boolean) => refusal(response, token, "GitLab", "ratelimit");
@@ -119,6 +119,49 @@ export function createGitlab(
         htmlBase: `${origin}/${repository}/-/blob/HEAD/`,
       };
     },
+    /** The repository's metadata (description, stars, license, author), or null when not found. */
+    async info(repository: string): Promise<RepositoryInfo | null> {
+      let response: Response;
+      try {
+        response = await fetchImpl(`${base}/projects/${encodeURIComponent(repository)}?license=true`, { headers: auth });
+      } catch (e) {
+        const refused = await limited();
+        if (refused) throw fail(refused);
+        throw e;
+      }
+      if (response.status === 404) return null;
+      if (response.status === 403 || response.status === 429) throw fail((await limited()) ?? response);
+      if (!response.ok) throw fail(response);
+      type RawProject = {
+        description?: string | null;
+        namespace?: { name?: string; path?: string };
+        star_count?: number;
+        forks_count?: number;
+        open_issues_count?: number;
+        license?: { key?: string | null; nickname?: string | null; name?: string | null } | null;
+        topics?: string[];
+        archived?: boolean;
+        default_branch?: string;
+        last_activity_at?: string | null;
+      };
+      const p = (await response.json()) as RawProject;
+      const pushedAt = Date.parse(p.last_activity_at ?? "") || 0;
+      const author = p.namespace?.name?.trim() || p.namespace?.path?.trim();
+      const license = p.license?.nickname?.trim() || p.license?.key?.trim();
+      return {
+        ...(p.description?.trim() ? { description: p.description.trim() } : {}),
+        ...(author ? { author } : {}),
+        ...(typeof p.star_count === "number" ? { stars: p.star_count } : {}),
+        ...(typeof p.forks_count === "number" ? { forks: p.forks_count } : {}),
+        ...(typeof p.open_issues_count === "number" ? { openIssues: p.open_issues_count } : {}),
+        ...(license ? { license } : {}),
+        ...(p.license?.name?.trim() ? { licenseName: p.license.name.trim() } : {}),
+        ...(Array.isArray(p.topics) && p.topics.length ? { topics: p.topics } : {}),
+        ...(typeof p.archived === "boolean" ? { archived: p.archived } : {}),
+        ...(p.default_branch?.trim() ? { defaultBranch: p.default_branch.trim() } : {}),
+        ...(pushedAt > 0 ? { pushedAt } : {}),
+      };
+    },
     /**
      * How many requests GitLab allows, how many are left, and when it starts
      * again. Null when GitLab doesn't say, as some instances don't. Asking
@@ -148,6 +191,7 @@ export const gitlabProvider: RepositoryProvider = {
   apiBase: (host) => `https://${host}/api/v4`,
   releases: (ref, ctx, count) => createGitlab(gitlabProvider.apiBase(hostOf(ref)), ctx.token, undefined, ctx.fetch).releases(ref.repository, count),
   readme: (ref, ctx) => createGitlab(gitlabProvider.apiBase(hostOf(ref)), ctx.token, undefined, ctx.fetch).readme(ref.repository),
+  info: (ref, ctx) => createGitlab(gitlabProvider.apiBase(hostOf(ref)), ctx.token, undefined, ctx.fetch).info(ref.repository),
   rateLimit: (ref, ctx) => createGitlab(gitlabProvider.apiBase(hostOf(ref)), ctx.token, undefined, ctx.fetch).rateLimit(),
   webUrl: (ref) => `https://${hostOf(ref)}/${ref.repository}`,
   token: {
