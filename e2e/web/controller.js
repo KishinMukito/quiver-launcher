@@ -77,8 +77,8 @@ export const back = async () => {
 export const home = async () => {
   for (let i = 0; i < 5 && (await where()) !== "main"; i++) await back();
 };
-// The corner's Back to top button is a pointer's: R3 (and Home) do it.
-const BACK_TO_TOP = 'button[aria-label="Back to top"]';
+// The corner's Back to top button (and a scrolled page's Back button at its top, which the page's own link is for the d-pad) is a pointer's: R3 (and Home) do it.
+const BACK_TO_TOP = 'button[aria-label="Back to top"], .sticky-back';
 // The sidebar's edge is a pointer's (and Tab's): the d-pad goes past it, and View options set its width.
 const SIDEBAR_EDGE = ".sidebar-edge";
 // A tab row's arrows (tab-scroller.tsx) are a pointer's: LB and RB, and the d-pad along the tabs, scroll it.

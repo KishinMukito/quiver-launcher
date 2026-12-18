@@ -332,7 +332,7 @@ function candidates(near?: (el: HTMLElement) => boolean) {
       !foldedAway(el) &&
       // The top bar's pages while a controller's in use (top-bar-look.ts): the shoulder buttons change them, not the d-pad.
       !isPadPage(el) &&
-      (el === document.activeElement || (el.getAttribute("tabindex") !== "-1" && !el.matches(".sidebar-edge, .back-to-top") && !pressedByCard(el))),
+      (el === document.activeElement || (el.getAttribute("tabindex") !== "-1" && !el.matches(".sidebar-edge, .back-to-top, .sticky-back") && !pressedByCard(el))),
   );
 }
 
@@ -717,7 +717,7 @@ function reveal(el: HTMLElement) {
   const zoom = boxZoom();
   const r = el.getBoundingClientRect();
   // The library's search bar stuck at the top hides what's under it: below it, unless it's the bar's own.
-  const stuck = el.closest(".library-sticky") ? undefined : stuckBarBottom();
+  const stuck = el.closest("[data-sticky-bar]") ? undefined : stuckBarBottom();
   for (const scroller of new Set([scrolling(area), pageArea()])) {
     const style = getComputedStyle(scroller);
     const edge = scroller.getBoundingClientRect().top + (scroller.clientTop + (parseFloat(style.scrollPaddingTop) || 0)) * zoom;
@@ -779,26 +779,29 @@ function viewOf(area: Element | null, r?: DOMRect, el?: Element) {
   const hints = hintsBar()?.getBoundingClientRect();
   const over = hints && (!r || (r.right > hints.left && r.left < hints.right));
   // Below the library's search bar too, while it's stuck at the top over the cards (but not for the bar's own controls).
-  const stuck = el?.closest(".library-sticky") ? undefined : stuckBarBottom();
+  const stuck = el?.closest("[data-sticky-bar]") ? undefined : stuckBarBottom();
   return { top: Math.max(topBar()?.getBoundingClientRect().bottom ?? 0, stuck ?? 0), bottom: over ? hints.top : document.documentElement.clientHeight * zoom };
 }
 
 /**
  * The bottom on the screen of the library's search bar while it's stuck at the page's top (View options' Sticky
- * search bar, app.css's .library-sticky), with the backing it has there: the cards scrolled under it don't show.
+ * search bar, app.css's .library-sticky; Discover's too: data-sticky-bar), with the backing it has there: the cards scrolled under it don't show.
  * Undefined while it's in its place, under what's above it, or not on the page.
  */
 function stuckBar() {
-  const bar = everywhere(".library-sticky")[0];
+  // The one that's drawn: the library's and Discover's are both on the page, the other kept behind it.
+  const bar = everywhere("[data-sticky-bar]").find((b) => b.getBoundingClientRect().height);
   if (!bar) return undefined;
   const r = bar.getBoundingClientRect();
-  // Not drawn: the library is kept behind another page.
-  if (!r.height) return undefined;
   const page = pageArea().getBoundingClientRect();
-  // Held at the page's top (a bar that doesn't stick, on a short screen, app.css, scrolls on past it).
-  if (Math.abs(r.top - page.top) > 1) return undefined;
-  // Its backing's edge, which what's under it is cut off at; and a little room past that for what's brought into view.
-  const edge = r.bottom + STUCK_BACKING * boxZoom();
+  // Held at the page's top (a bar that doesn't stick, on a short screen, app.css, scrolls on past it): its box this far
+  // above it, as the bar's -top-[…px] puts it (data-sticky-bar: both 0 now, at the top edge).
+  const above = Number(bar.getAttribute("data-sticky-bar")) || 0;
+  if (Math.abs(r.top - (page.top - above * boxZoom())) > 1) return undefined;
+  // Its backing's edge, which what's under it is cut off at (its shade's, where it has one: Discover's ends close
+  // under the search, the library's a little below its bar); and a little room past that for what's brought into view.
+  const shade = bar.querySelector(".sticky-shade, .library-sticky-shade")?.getBoundingClientRect();
+  const edge = shade?.height ? shade.bottom : r.bottom + STUCK_BACKING * boxZoom();
   return { bar, edge, bottom: edge + 8 * boxZoom() };
 }
 const stuckBarBottom = () => stuckBar()?.bottom;
@@ -1112,7 +1115,7 @@ function placeHalo() {
     far = Math.min(far, r.left / zoom + clip.clientLeft + clip.clientWidth);
   }
   // A card scrolled partly under the library's search bar stuck at the top: cut off at the bar, as the card is.
-  const stuck = el.closest(".library-sticky") ? undefined : stuckBar();
+  const stuck = el.closest("[data-sticky-bar]") ? undefined : stuckBar();
   if (stuck) top = Math.max(top, stuck.edge / zoom);
   // Its control showing whole, close to what clips it (a pill in a row that scrolls): the box drawn in to fit there,
   // rather than its rounded frame cut square across.
@@ -1335,7 +1338,7 @@ export function toTop(from: Element | null) {
     const within = page ? document.querySelector("main") : area;
     // Not the library's search bar stuck at the top, which doesn't move with the rest.
     const stuck = page && stuckBarBottom() !== undefined;
-    const all = candidates().filter((el) => within?.contains(el) && !(stuck && el.closest(".library-sticky")));
+    const all = candidates().filter((el) => within?.contains(el) && !(stuck && el.closest("[data-sticky-bar]")));
     const was = within?.contains(at) ? at.getBoundingClientRect() : null;
     const column = was ? all.filter((el) => { const r = el.getBoundingClientRect(); return r.left < was.right && r.right > was.left; }) : [];
     // Scrolling moves every control in the area by as much, so the top one now is the top one then.

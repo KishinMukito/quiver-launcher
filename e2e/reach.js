@@ -224,6 +224,10 @@ export function install(app) {
       if (!el) return `not reached: ${selector}${text ? ` "${text}"` : ""}`;
       el.focus();
       el.scrollIntoView({ block: "nearest" });
+      // Not under a search bar held at the top of the page, as the d-pad keeps it (spatial.ts).
+      const held = [...document.querySelectorAll("[data-sticky-bar]")].find((b) => b.getClientRects().length);
+      const edge = held?.querySelector(".sticky-shade, .library-sticky-shade")?.getBoundingClientRect().bottom;
+      if (edge && held.getBoundingClientRect().top <= document.querySelector(".shell > main").getBoundingClientRect().top + 1 && el.getBoundingClientRect().top < edge && !held.contains(el)) document.querySelector(".shell > main").scrollBy(0, el.getBoundingClientRect().top - edge - 8);
       await settle();
       await press(key);
       await sleep(100);
