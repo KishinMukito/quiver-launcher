@@ -62,6 +62,8 @@ export async function openApp({ state = {}, width = 1280, height = 800, maximize
     tap: (key) =>
       page.evaluate((key) => {
         for (const down of [true, false]) window.__TAURI_INTERNALS__.invoke("plugin:event|emit", { event: "pad", payload: { key, down } });
+        // Back once both have been handed out (the stand-in sends each on a timer of its own, queued ahead of this one).
+        return new Promise((done) => setTimeout(done));
       }, key),
     until: (check, timeout = 10000) => waitUntil(check, timeout),
     async close() {

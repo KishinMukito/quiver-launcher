@@ -1012,7 +1012,8 @@ test("a folder with several programs and none named: the pick is remembered, and
     await s.until(async () => (await dialog.locator("li.focused span").textContent()) === "game");
     await press(s, "South");
     await s.until(async () => (await calls(s, "launch")).length === 1);
-    assert.equal(await s.app.execute(() => window.__files.installs["entry_test-port"].launch?.executable), "game");
+    // Kept as the launcher saves its installs, which needn't be before the launch.
+    await s.until(async () => (await s.app.execute(() => window.__files.installs["entry_test-port"].launch?.executable)) === "game");
     // The next Play starts it without asking.
     await press(s, "South");
     await s.until(async () => (await calls(s, "launch")).length === 2);
