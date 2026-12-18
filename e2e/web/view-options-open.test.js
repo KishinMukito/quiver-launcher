@@ -110,8 +110,9 @@ test("View options stays open as Sticky search bar, Playlists and Layout change"
         1,
         `${id} back in Grid`,
       );
-    // Escape still closes it, and it doesn't open again by itself.
+    // Escape still closes it (once it has slid out, library.tsx's Popover close), and it doesn't open again by itself.
     await page.keyboard.press("Escape");
+    await panel.waitFor({ state: "detached" });
     await page.waitForTimeout(300);
     assert.equal(await panel.count(), 0, "closed by Escape");
     assert.deepEqual(s.errors, []);
