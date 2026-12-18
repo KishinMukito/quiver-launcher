@@ -19,6 +19,7 @@
     "./ai-use": "./src/ai-use.tsx",
     "./discussions": "./src/discussions.tsx",
     "./game": "./src/game.tsx",
+    "./app-details": "./src/app-details.tsx",
     "./tokens.css": "./src/tokens.css",
     "./theme.css": "./src/theme.css",
     "./catalog.css": "./src/catalog.css",

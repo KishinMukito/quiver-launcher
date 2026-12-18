@@ -11,8 +11,9 @@ import { msg, plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { MessageDescriptor } from "@lingui/core";
 import { ApiError, providerFor, type Asset, type Checking, type Client, type DeveloperProfile, type Detail, type Entry, type HistoryRelease, type Os, type Page, type Readme as ReadmeText, type Release, type ReleaseScan, type RepositoryRef, type Withdrawn } from "@quiverlauncher/api";
-import { EasySetupChip, OS_NAMES, ReleaseBadge, alertTitles, badgeState, hasEasySetup, fullDate, platformList, relativeTime, tagLabel } from "@quiverlauncher/ui";
+import { OS_NAMES, ReleaseBadge, alertTitles, badgeState, fullDate, platformList, tagLabel } from "@quiverlauncher/ui";
 import { AiUseCompactRow, AiUseEvidencePanel } from "@quiverlauncher/ui/ai-use";
+import { AppDetailsCard } from "@quiverlauncher/ui/app-details";
 import { ReleaseFilterBar, ReleaseRunGroup, ReleaseTimelineItem, buildReleaseTimeline, groupReleaseRuns, releaseKindOf, type ReleaseKind } from "@quiverlauncher/ui/releases";
 import { hiddenOnApp, hideOnApp, hideableTags } from "./catalog-tags";
 import { Markdown, readmeImages } from "@quiverlauncher/ui/markdown";
@@ -1668,124 +1669,89 @@ export function DeveloperLink({ developer, name, own, badges }: { developer: { k
 }
 
 /**
- * The app's facts: who made it, where it runs and its repository, its latest
- * release and its use of AI. Flat hairline rows in the sticky rail; folds away
- * to a line and remembers the choice across apps.
+ * The app's facts: release version/dates, size on disk, upstream repo stats,
+ * launcher activity, supported platforms, source repository, and AI use.
+ * Flat left-label / right-value hairline rows shared with quiverlauncher.com
+ * via `@quiverlauncher/ui/app-details`; folds away to a line and remembers
+ * the choice across apps.
  */
 export function ProjectDetails({
   entry,
   detail,
   source,
-  compact = false,
+  latestHistory,
+  onOpenReleases,
   hideFeatures = false,
 }: {
   entry: Entry;
   detail: Detail | null | undefined;
   source: Source | null | undefined;
-  /** In the sticky right rail: flat key-value rows separated by crisp hairlines. */
-  compact?: boolean;
+  /** Latest cached release history entry, used to surface download size before unpacked size samples arrive. */
+  latestHistory?: HistoryRelease;
+  /** Jumps straight to the Releases tab from Latest version / Releases rows. */
+  onOpenReleases?: () => void;
   /** Skip the Features subsection when the hero already shows them inline. */
   hideFeatures?: boolean;
 }) {
-  const { settings, setSettings } = useLauncher();
+  const { config, settings, setSettings } = useLauncher();
   const open = !settings.projectDetailsClosed;
-  const latest = entry.verified
-    ? { version: entry.verified.version, at: entry.verified.releasedAt }
-    : entry.lastReleaseAt
-      ? { version: entry.lastReleaseVersion, at: entry.lastReleaseAt }
+  const latestVersion = entry.verified
+    ? versionLabel(entry.verified.version)
+    : entry.lastReleaseVersion
+      ? versionLabel(entry.lastReleaseVersion)
       : undefined;
-  const stale = latest && Date.now() - latest.at > 365 * 24 * 60 * 60 * 1000;
-  const developer = detail?.entry.developer ?? entry.developer;
+  const latestReleaseAt = entry.verified?.releasedAt ?? entry.lastReleaseAt;
+  const matchingAsset = latestHistory?.assets.find((a) => runsHere(a, config.os, config.arch) && typeof a.size === "number" && a.size > 0);
+  const fallbackAsset = latestHistory?.assets.find((a) => typeof a.size === "number" && a.size > 0);
+  const downloadBytes = matchingAsset?.size ?? fallbackAsset?.size;
   const ai = detail?.project.aiUse;
   const [evidence, setEvidence] = useState(false);
-  const rowClass = compact
-    ? "flex flex-col gap-0.5 py-2.5 first:pt-1 last:pb-0"
-    : "min-w-0 max-w-full py-1.5";
+
   return (
-    <section
-      className={`panel content-panel project-details rounded-xl border border-line bg-panel ${compact ? (open ? "p-4" : "px-4 py-3.5") : open ? "p-5" : "px-5 py-4"}`}
-      data-open={open || undefined}
-      aria-label={t`App details`}
-    >
-      <button
-        type="button"
-        className="eyebrow project-details-toggle flex w-full items-center justify-between bg-transparent p-0 text-[11px] font-semibold tracking-[0.08em] text-muted"
-        aria-expanded={open}
-        onClick={() => setSettings({ ...settings, projectDetailsClosed: open || undefined })}
-      >
-        <Trans>APP DETAILS</Trans>
-        <ChevronDown size={15} aria-hidden="true" className={`transition-transform duration-[160ms] ${open ? "rotate-180" : ""}`} />
-      </button>
-      {open && (
-        <dl className={compact ? "mt-2.5 flex flex-col divide-y divide-line text-[13px] [[data-tv]_&]:text-sm" : "mt-3 flex flex-wrap gap-x-7 gap-y-2 text-[13px] [[data-tv]_&]:text-sm"}>
-          {developer && (
-            <div className={rowClass}>
-              <dt className="text-[11px] font-medium uppercase tracking-[0.05em] text-muted">
-                <Trans>Made by</Trans>
-              </dt>
-              <dd className="m-0 flex flex-wrap items-center gap-1.5 font-medium text-fg">
-                <DeveloperLink developer={developer} name={detail?.project.author || developer.name} own={!detail} badges={detail?.developerBadges} />
-              </dd>
-            </div>
-          )}
-          <div className={rowClass}>
-            <dt className="text-[11px] font-medium uppercase tracking-[0.05em] text-muted">
-              <Trans>Supported platforms</Trans>
-            </dt>
-            <dd className="m-0 font-medium text-fg">{platformList(entry.supportedOS)}</dd>
-            {hasEasySetup(entry) && (
-              <dd className="easy-setup m-0 mt-1">
-                <EasySetupChip />
-              </dd>
+    <AppDetailsCard
+      open={open}
+      onToggle={() => setSettings({ ...settings, projectDetailsClosed: open || undefined })}
+      latestVersion={latestVersion}
+      latestReleaseAt={latestReleaseAt}
+      downloadBytes={downloadBytes}
+      preferredOs={config.os}
+      supportedOS={entry.supportedOS}
+      repoStats={detail?.repoStats}
+      launcherStats={detail?.launcherStats}
+      repoUrl={source?.url}
+      websiteUrl={detail?.project.website}
+      onOpenUrl={(url) => void native.openUrl(url)}
+      onOpenReleases={onOpenReleases}
+      sourceSlot={
+        source !== null ? (
+          <div className="flex items-center justify-between gap-2">
+            {source ? (
+              <>
+                <span className="min-w-0 flex-1">
+                  <RepositoryLink source={source} />
+                </span>
+                <CopyUrlButton url={source.url} />
+              </>
+            ) : (
+              <span className="muted">…</span>
             )}
           </div>
-          {source !== null && (
-            <div className={rowClass}>
-              <dt className="text-[11px] font-medium uppercase tracking-[0.05em] text-muted">
-                <Trans comment="Where an app's code is: a link to its repository">Source</Trans>
-              </dt>
-              <dd className="m-0 flex items-center justify-between gap-2 font-medium text-fg">
-                {source ? (
-                  <>
-                    <span className="min-w-0 flex-1">
-                      <RepositoryLink source={source} />
-                    </span>
-                    <CopyUrlButton url={source.url} />
-                  </>
-                ) : (
-                  <span className="muted">…</span>
-                )}
-              </dd>
-            </div>
-          )}
-          <div className={rowClass}>
-            <dt className="text-[11px] font-medium uppercase tracking-[0.05em] text-muted">
-              <Trans>Latest release</Trans>
-            </dt>
-            <dd className="m-0 font-medium text-fg tabular-nums">
-              {latest ? (
-                <span className={stale ? "release-age stale text-caution" : ""} title={fullDate(latest.at)}>
-                  {latest.version ? `${latest.version} · ` : ""}
-                  {relativeTime(latest.at)}
-                </span>
-              ) : (
-                t`No releases found`
-              )}
-            </dd>
-          </div>
-          <div className={rowClass}>
-            <dt className="text-[11px] font-medium uppercase tracking-[0.05em] text-muted">
-              <Trans>AI use</Trans>
-            </dt>
-            <dd className="m-0 font-medium text-fg">
-              {detail === undefined ? <span className="muted">…</span> : <AiUseCompactRow ai={ai} evidenceOpen={evidence} onToggleEvidence={() => setEvidence(!evidence)} />}
-            </dd>
-          </div>
-        </dl>
-      )}
-      {open && evidence && ai && <AiUseEvidencePanel ai={ai} />}
-      {open && !hideFeatures && entry.projectType === "port" && <Features entry={entry} />}
-    </section>
+        ) : undefined
+      }
+      aiUseSlot={
+        detail === undefined ? (
+          <span className="muted">…</span>
+        ) : (
+          <AiUseCompactRow ai={ai} evidenceOpen={evidence} onToggleEvidence={() => setEvidence(!evidence)} />
+        )
+      }
+      bottomSlot={
+        <>
+          {evidence && ai && <AiUseEvidencePanel ai={ai} />}
+          {!hideFeatures && entry.projectType === "port" && <Features entry={entry} />}
+        </>
+      }
+    />
   );
 }
 

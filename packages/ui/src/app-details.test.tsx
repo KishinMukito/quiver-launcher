@@ -1,0 +1,148 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { cleanup, fireEvent, render } from "@testing-library/react";
+import {
+  AppDetailsCard,
+  MIN_ACTIVE_PLAYERS,
+  formatByteSize,
+  formatCompactCount,
+  pickInstalledSize,
+  repoHostLabel,
+} from "./app-details";
+
+afterEach(cleanup);
+
+describe("AppDetailsCard helpers", () => {
+  it("formats compact counts cleanly", () => {
+    expect(formatCompactCount(420)).toBe("420");
+    expect(formatCompactCount(9_342)).toMatch(/^9\.3K$/i);
+    expect(formatCompactCount(556_120)).toMatch(/^556K$/i);
+  });
+
+  it("formats byte sizes cleanly across KB, MB, and GB", () => {
+    expect(formatByteSize(512 * 1024)).toBe("512 KB");
+    expect(formatByteSize(12.3 * 1024 * 1024)).toBe("12.3 MB");
+    expect(formatByteSize(163 * 1024 * 1024)).toBe("163 MB");
+    expect(formatByteSize(1.5 * 1024 * 1024 * 1024)).toBe("1.5 GB");
+  });
+
+  it("detects well-known repository hosts", () => {
+    expect(repoHostLabel("https://github.com/org/repo")).toBe("GitHub");
+    expect(repoHostLabel("https://gitlab.com/org/repo")).toBe("GitLab");
+    expect(repoHostLabel("https://codeberg.org/org/repo")).toBe("Codeberg");
+    expect(repoHostLabel("https://git.example.org/org/repo")).toBeUndefined();
+  });
+
+  it("prefers the requested OS when picking unpacked installed size", () => {
+    const stats = {
+      installedSize: {
+        windows: { bytes: 200 * 1024 * 1024, sampleCount: 12, version: "1.0.0", updatedAt: 1 },
+        linux: { bytes: 150 * 1024 * 1024, sampleCount: 4, version: "1.0.0", updatedAt: 1 },
+      },
+    };
+    expect(pickInstalledSize(stats, "linux")?.os).toBe("linux");
+    expect(pickInstalledSize(stats, "macos")?.os).toBe("windows");
+    expect(pickInstalledSize(stats)?.os).toBe("windows");
+  });
+});
+
+describe("shared AppDetailsCard", () => {
+  it("renders repoStats, launcherStats, platforms, and interactive controls", () => {
+    const onOpenReleases = vi.fn();
+    const onOpenUrl = vi.fn();
+    const onToggle = vi.fn();
+    const first = Date.UTC(2025, 9, 29, 12);
+    const latest = Date.UTC(2026, 11, 14, 12);
+
+    const { getByRole, getByText, queryByText } = render(
+      <AppDetailsCard
+        open
+        onToggle={onToggle}
+        latestVersion="v0.5.3"
+        latestReleaseAt={latest}
+        downloadBytes={112 * 1024 * 1024}
+        preferredOs="windows"
+        supportedOS={["windows", "linux"]}
+        repoUrl="https://github.com/example/port"
+        websiteUrl="https://example.org/port"
+        onOpenUrl={onOpenUrl}
+        onOpenReleases={onOpenReleases}
+        repoStats={{
+          stars: 9_342,
+          license: "MIT",
+          licenseName: "MIT License",
+          firstReleaseAt: first,
+          releaseCount: 27,
+          totalDownloads: 556_120,
+          archived: true,
+          isFork: true,
+          parentRepository: "upstream/port",
+        }}
+        launcherStats={{
+          activePlayers90d: 4_473,
+          installedSize: {
+            windows: { bytes: 163 * 1024 * 1024, sampleCount: 10, version: "0.5.3", updatedAt: latest },
+          },
+        }}
+      />,
+    );
+
+    expect(getByText("Archived")).toBeTruthy();
+    expect(getByText("v0.5.3")).toBeTruthy();
+    expect(getByText("Size on disk")).toBeTruthy();
+    expect(getByText("163 MB")).toBeTruthy();
+    expect(getByText("27")).toBeTruthy();
+    expect(getByText("556K")).toBeTruthy();
+    expect(getByText("Played on Quiver")).toBeTruthy();
+    expect(getByText("4,473")).toBeTruthy();
+    expect(getByText("last 90 days")).toBeTruthy();
+    expect(getByText("Stars on GitHub")).toBeTruthy();
+    expect(getByText("9.3K")).toBeTruthy();
+    expect(getByText("MIT")).toBeTruthy();
+    expect(getByText("Windows")).toBeTruthy();
+    expect(getByText("Linux")).toBeTruthy();
+    expect(getByText("upstream/port")).toBeTruthy();
+    expect(queryByText("Download size")).toBeNull();
+
+    fireEvent.click(getByRole("button", { name: "v0.5.3" }));
+    fireEvent.click(getByRole("button", { name: "27" }));
+    expect(onOpenReleases).toHaveBeenCalledTimes(2);
+
+    fireEvent.click(getByRole("button", { name: /example\.org\/port/ }));
+    expect(onOpenUrl).toHaveBeenCalledWith("https://example.org/port");
+
+    fireEvent.click(getByRole("button", { name: "APP DETAILS" }));
+    expect(onToggle).toHaveBeenCalledTimes(1);
+  });
+
+  it("hides Played on Quiver below threshold, falls back to Download size, and deduplicates Website == repoUrl", () => {
+    const latest = Date.UTC(2026, 11, 14, 12);
+    const { getByText, queryByText } = render(
+      <AppDetailsCard
+        latestVersion="v1.0.0"
+        latestReleaseAt={latest}
+        downloadBytes={42 * 1024 * 1024}
+        supportedOS={["windows"]}
+        repoUrl="https://gitlab.com/team/app"
+        websiteUrl="https://gitlab.com/team/app/"
+        repoStats={{
+          stars: 120,
+          license: "NOASSERTION",
+          firstReleaseAt: latest,
+          releaseCount: 1,
+        }}
+        launcherStats={{
+          activePlayers90d: MIN_ACTIVE_PLAYERS - 1,
+        }}
+      />,
+    );
+
+    expect(getByText("Download size")).toBeTruthy();
+    expect(getByText("42.0 MB")).toBeTruthy();
+    expect(getByText("Stars on GitLab")).toBeTruthy();
+    expect(queryByText("Played on Quiver")).toBeNull();
+    expect(queryByText("License")).toBeNull();
+    expect(queryByText("First release")).toBeNull();
+    expect(queryByText("Website")).toBeNull();
+  });
+});
