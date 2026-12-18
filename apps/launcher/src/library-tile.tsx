@@ -25,7 +25,7 @@ import { OverMenu, VersionsDialog, foldersOn } from "./detail";
 import { native, type Config } from "./native";
 import { CardArt, artSizes } from "./library-view";
 import { CopyStatus, Popover } from "./library";
-import { CardMenu, GameMenu } from "./card-menu";
+import { CardMenu } from "./card-menu";
 import { gameVersionLabel } from "./game";
 import { openGamePage, useGameApps } from "./ways-to-play";
 import type { Stack } from "./group";
@@ -44,7 +44,7 @@ const byMouse = (e: { detail: number; nativeEvent: Event }) => e.detail > 0 && !
  */
 function clickPlays(e: ReactMouseEvent<HTMLElement>) {
   const card = e.currentTarget;
-  if (!byMouse(e) || e.button !== 0 || !(e.target instanceof Element) || !e.target.closest(".card-open") || card.closest("[data-ticking], .tv-mode")) return;
+  if (!byMouse(e) || e.button !== 0 || !(e.target instanceof Element) || !e.target.closest(".card-open") || card.closest("[data-ticking]")) return;
   const grid = card.closest(".click-play, .click-none");
   if (!grid) return;
   // Nothing: only the card's buttons do anything (as the redesign had it).
@@ -181,11 +181,6 @@ type TileProps = {
   onOpen: (entry: Entry) => void;
   /** The letter it files under in a library by name, for the triggers' jumps and the letters beside it. */
   letter?: string;
-  /**
-   * In TV mode's library: on focus its buttons alone (and a withdrawn release's why), the facts and the small
-   * buttons being for a mouse, and small from across a room; its menu from Options or a right-click.
-   */
-  tv?: boolean;
 };
 
 /**
@@ -240,7 +235,6 @@ const Tile = memo(function Tile({
   action,
   onOpen,
   letter,
-  tv = false,
   os,
   install,
   job,
@@ -339,7 +333,6 @@ const Tile = memo(function Tile({
       onClickCapture={clickPlays}
     >
       {/* TV mode's has no ⋯ button (a mouse's), and its menu, closed, gives the focus back to the card. */}
-      {tv && inLibrary && <GameMenu entry={entry} onOpen={open} target={() => card.current} bare where="card" />}
       <button type="button" className="card-open" onClick={open} aria-label={pulled ? t`${name}, ${pulledLabel} was withdrawn` : name} aria-pressed={ticking ? ticked : undefined}>
         <span className="card-cover">
           {cover}
@@ -372,76 +365,72 @@ const Tile = memo(function Tile({
           )}
         </span>
       </button>
-      <div className={`tile-overlay${!tv && install && foldersOn(os) ? " has-folder" : ""}`}>
+      <div className={`tile-overlay${install && foldersOn(os) ? " has-folder" : ""}`}>
         {/* A withdrawn release: why, in place of the rest, which the app's page has. */}
-        {(!tv || pulled) && (
-          <div className="tile-facts">
-            {pulled ? (
-              <span className="tile-withdrawn line-clamp-4 text-xs text-white in-[.layout-grid.image-icon]:line-clamp-2">
-                <strong className="font-bold text-[#ff9f97]">
-                  <Trans>{pulledLabel} was withdrawn.</Trans>
-                </strong>{" "}
-                {pulled.reason}
+        <div className="tile-facts">
+          {pulled ? (
+            <span className="tile-withdrawn line-clamp-4 text-xs text-white in-[.layout-grid.image-icon]:line-clamp-2">
+              <strong className="font-bold text-[#ff9f97]">
+                <Trans>{pulledLabel} was withdrawn.</Trans>
+              </strong>{" "}
+              {pulled.reason}
+            </span>
+          ) : (
+            <>
+              <span className="card-status">
+                <CopyStatus entry={entry} inLibrary={inLibrary} />
               </span>
-            ) : (
-              <>
-                <span className="card-status">
-                  <CopyStatus entry={entry} inLibrary={inLibrary} />
+              {/* Said under the name already, when the cards show the version there. */}
+              {install && !(names && details.includes("version")) && (
+                <span>
+                  <Trans>Installed {installedLabel}</Trans>
                 </span>
-                {/* Said under the name already, when the cards show the version there. */}
-                {install && !(names && details.includes("version")) && (
-                  <span>
-                    <Trans>Installed {installedLabel}</Trans>
-                  </span>
-                )}
-                {/* On the available version with a newer one not offered yet: that line says it all, without the same number twice. */}
-                {/* An update there is: said under the name already, when the cards show updates there. */}
-                {available && !(hasAvailable && newer) && !(names && details.includes("update") && install && update && !busy && !upToDate) && (
-                  // The version there is to have: in the update mark's blue, so it stands out from what's installed. Up to date: in green.
-                  <span className={upToDate ? "tile-current" : "tile-newer"}>
-                    {upToDate ? <Trans comment="On an app's card: the installed version is the newest there is">Up to date</Trans> : <Trans>Available {availableLabel}</Trans>}
-                  </span>
-                )}
-                {newer && (
-                  <span className="tile-unverified">
-                    {stillWaiting(latest.lastReleaseAt) ? <Trans>{newerLabel} not offered yet: less than 48 hours old</Trans> : <Trans>{newerLabel} not offered yet</Trans>}
-                  </span>
-                )}
-                {install?.unverified && !install.blocked && !hasNewest && <span className="tile-unverified">{t`Installed before Quiver offered it`}</span>}
-                {pinned && (
-                  <span>
-                    <Trans>Staying on {installedLabel}</Trans>
-                  </span>
-                )}
-              </>
-            )}
-          </div>
-        )}
-        {!tv && (
-          // Hover shows three icons in a row: App page, Open folder and the menu.
-          <div className="tile-icons">
-            <button type="button" className="tile-icon tile-info" title={t`App page`} onClick={open}>
-              <Info size={19} />
+              )}
+              {/* On the available version with a newer one not offered yet: that line says it all, without the same number twice. */}
+              {/* An update there is: said under the name already, when the cards show updates there. */}
+              {available && !(hasAvailable && newer) && !(names && details.includes("update") && install && update && !busy && !upToDate) && (
+                // The version there is to have: in the update mark's blue, so it stands out from what's installed. Up to date: in green.
+                <span className={upToDate ? "tile-current" : "tile-newer"}>
+                  {upToDate ? <Trans comment="On an app's card: the installed version is the newest there is">Up to date</Trans> : <Trans>Available {availableLabel}</Trans>}
+                </span>
+              )}
+              {newer && (
+                <span className="tile-unverified">
+                  {stillWaiting(latest.lastReleaseAt) ? <Trans>{newerLabel} not offered yet: less than 48 hours old</Trans> : <Trans>{newerLabel} not offered yet</Trans>}
+                </span>
+              )}
+              {install?.unverified && !install.blocked && !hasNewest && <span className="tile-unverified">{t`Installed before Quiver offered it`}</span>}
+              {pinned && (
+                <span>
+                  <Trans>Staying on {installedLabel}</Trans>
+                </span>
+              )}
+            </>
+          )}
+        </div>
+        {/* Hover shows three icons in a row: App page, Open folder and the menu. */}
+        <div className="tile-icons">
+          <button type="button" className="tile-icon tile-info" title={t`App page`} onClick={open}>
+            <Info size={19} />
+            <span className="sr-only">
+              <Trans>{name}'s page</Trans>
+            </span>
+          </button>
+          {install && foldersOn(os) && (
+            <button
+              type="button"
+              className="tile-icon"
+              title={t`Open folder`}
+              onClick={() => void native.openFolder(entry.id).catch((e) => now.current.setNotice(String(e), { stays: true }))}
+            >
+              <FolderOpen size={19} />
               <span className="sr-only">
-                <Trans>{name}'s page</Trans>
+                <Trans>Open folder</Trans>
               </span>
             </button>
-            {install && foldersOn(os) && (
-              <button
-                type="button"
-                className="tile-icon"
-                title={t`Open folder`}
-                onClick={() => void native.openFolder(entry.id).catch((e) => now.current.setNotice(String(e), { stays: true }))}
-              >
-                <FolderOpen size={19} />
-                <span className="sr-only">
-                  <Trans>Open folder</Trans>
-                </span>
-              </button>
-            )}
-            {inLibrary && <CardMenu entry={entry} onOpen={open} />}
-          </div>
-        )}
+          )}
+          {inLibrary && <CardMenu entry={entry} onOpen={open} />}
+        </div>
         <div className="tile-main">
           {busy ? (
             action(entry)
@@ -751,7 +740,6 @@ const Game = memo(
     action,
     onOpen,
     letter,
-    tv = false,
     copy,
     gettable,
     ready,
@@ -802,15 +790,13 @@ const Game = memo(
     const clickGame = (e: ReactMouseEvent<HTMLElement>) => {
       clickPlays(e);
       if (e.isPropagationStopped() || apps < 2 || !byMouse(e) || e.button !== 0 || !(e.target instanceof Element) || !e.target.closest(".card-open")) return;
-      if (e.currentTarget.closest("[data-ticking], .tv-mode, .click-play, .click-none")) return;
+      if (e.currentTarget.closest("[data-ticking], .click-play, .click-none")) return;
       e.preventDefault();
       e.stopPropagation();
       onOpen(chosen ?? mine);
     };
     return (
       <article ref={article} className="entry-card library-tile game-tile" data-game={game.slug} data-letter={letter} data-copy={copy} data-installed={installed} data-busy={busy ? "" : undefined} data-round={(!busy && (apps > 1 || Boolean(ready))) || undefined} data-tick={tick || undefined} data-ticked={ticked || undefined} onClickCapture={clickGame}>
-        {/* TV mode's has no ⋯ button (a mouse's), and its menu, closed, gives the focus back to the card. */}
-        {tv && menu && <GameMenu entry={mine} onOpen={openMine} target={() => article.current} bare where="card" heading={heading} pad={false} />}
         <Popover
           label={title}
           panelLabel={t`Ways to play ${title}`}
@@ -853,8 +839,8 @@ const Game = memo(
             </OverMenu.Provider>
           )}
         </Popover>
-        <div className={`tile-overlay${!busy && apps > 1 && chosen ? " has-ports" : ""}${!tv && menu && folders && (chosen ? chosenReady : ready) ? " has-folder" : ""}`}>
-          {!tv && menu && (
+        <div className={`tile-overlay${!busy && apps > 1 && chosen ? " has-ports" : ""}${menu && folders && (chosen ? chosenReady : ready) ? " has-folder" : ""}`}>
+          {menu && (
             <div className="tile-icons">
               <button type="button" className="tile-icon tile-info" title={t`App page`} onClick={openMine}>
                 <Info size={19} />
@@ -890,7 +876,7 @@ const Game = memo(
               {(close) => <PortChoice game={game} ports={ports} chosen={chosen} onPick={(port) => (close(), choose(port))} onOpen={(port) => (close(), onOpen(port))} close={close} />}
             </Popover>
           )}
-          {!tv && ready && (
+          {ready && (
             <div className="tile-facts">
               <span className="card-status">
                 <CopyStatus entry={ready} inLibrary={inLibrary(ready.id)} />
@@ -974,7 +960,6 @@ const Game = memo(
     a.installedMarks === b.installedMarks &&
     a.details === b.details &&
     a.letter === b.letter &&
-    a.tv === b.tv &&
     a.consoleNames === b.consoleNames &&
     a.action === b.action &&
     a.onOpen === b.onOpen,

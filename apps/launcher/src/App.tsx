@@ -11,14 +11,14 @@ import { setMusic } from "./music";
 import { forLayout } from "./layout-settings";
 import { abbreviatedConsole } from "./group";
 import { isDivider, isPageButton, TopBarMenu, topBarHidden, topBarLabel, topBarOrder, topBarShows, topbarIconClass, topbarPageBtnClass, type TopBarButton } from "./top-bar-buttons";
-import { GalleryHorizontal, ArrowUpDown, Filter, ArrowLeft, ArrowUp, BookOpen, Save, ChevronDown, ChevronLeft, ChevronRight, Cloud, CircleArrowDown, CircleCheck, CirclePlay, CircleUser, Compass, Disc3, Download, Eye, EyeOff, FolderInput, FolderOpen, FolderPen, FolderSearch, FolderSync, History, Info, MessagesSquare, LayoutGrid, Palette, Library, LogOut, PanelLeft, Mail, MoreHorizontal, Flag, Share2, Package, PackagePlus, Pencil, Pin, Play, Plus, Search, Settings2, SettingsIcon, RefreshCw, RotateCcw, ShieldAlert, ShieldCheck, ShieldX, SlidersHorizontal, Smile, Trash2, TriangleAlert, Tv, Wrench, X, MonitorCog, Moon, Sun, SquareMenu } from "lucide-react";
-import { ApiError, type AppQuery, type Asset, type Entry, type GameMatch, type Os, type Page, type ProjectType } from "@quiverlauncher/api";
+import { GalleryHorizontal, ArrowUpDown, Filter, ArrowLeft, ArrowUp, Save, ChevronDown, ChevronLeft, ChevronRight, Cloud, CircleArrowDown, CircleCheck, CirclePlay, CircleUser, Compass, Disc3, Download, Eye, EyeOff, FolderInput, FolderOpen, FolderPen, FolderSearch, FolderSync, History, Info, MessagesSquare, LayoutGrid, Palette, Library, LogOut, PanelLeft, Mail, MoreHorizontal, Flag, Share2, Package, PackagePlus, Pencil, Pin, Play, Plus, Search, Settings2, SettingsIcon, RefreshCw, RotateCcw, ShieldAlert, ShieldCheck, ShieldX, SlidersHorizontal, Smile, Trash2, TriangleAlert, Tv, Wrench, X, MonitorCog, Moon, Sun, SquareMenu } from "lucide-react";
+import { ApiError, type AppQuery, type Asset, type Entry, type GameMatch, type Os, type Page } from "@quiverlauncher/api";
 import { msg, plural, t } from "@lingui/core/macro";
 import { Plural, Trans } from "@lingui/react/macro";
 import { i18n } from "@quiverlauncher/i18n";
 import type { MessageDescriptor } from "@lingui/core";
 import { Artwork, EasySetupChip, OS_NAMES, PlatformIcons, ReleaseBadge, SourcedImage, cardSources, hasEasySetup, platformList, warmImage } from "@quiverlauncher/ui";
-import { PORTABLE_FILE, availableOn, canGet, catalogOs, declinedUpdate, earlyGetOffer, earlyOffer, filesAddable, folderNameOf, hasUpdate, locatable, movable, noProgram, pulledVerified, renamable, rootOf, samePath, setupBatch, skipped, stillWaiting, tvModeOn, updateFor, updatesByItself, updatesOf, useJob, useLauncher, KeptLauncher, versionKnown, type AppMove, type Install, type Choice, type SetupAsking } from "./store";
+import { PORTABLE_FILE, availableOn, canAdd, canGet, catalogOs, declinedUpdate, earlyGetOffer, earlyOffer, filesAddable, folderNameOf, hasUpdate, locatable, movable, noProgram, pulledVerified, renamable, rootOf, samePath, setupBatch, skipped, stillWaiting, tvModeOn, updateFor, updatesByItself, updatesOf, useJob, useLauncher, KeptLauncher, versionKnown, type AppMove, type Install, type Choice, type SetupAsking } from "./store";
 import { TabPrompt } from "./pad-hints";
 import { TabScroller } from "./tab-scroller";
 import { Dialog, FilterPill, LibraryPage, MultiPill, Popover, consoleOptions, filterLabel, pickedLabel, projectTypeOptions, withOverrides, type MultiOption } from "./library";
@@ -53,7 +53,6 @@ import { managesCatalog, useAccount, type CatalogDefaults } from "./account";
 import { native } from "./native";
 import { sizeLabel } from "./downloads";
 import { GameFailedPrompt } from "./game-report-prompt";
-import { PortPreparePrompt } from "./port-prepare";
 import { isCustom, isLocal, isOwn } from "./custom";
 import { ArtFields, artValues, artValuesOk, fromArtValues } from "./custom-art";
 import { AddApp, ChangeGame, LinkToCatalog } from "./own";
@@ -73,12 +72,12 @@ import { savesChanged, savesOf, savesOn } from "./saves";
 import type { CloudUsage } from "./cloud-saves";
 import { SavesTab } from "./saves-tab";
 import { PortSettingsTab, usePortSettings } from "./port-settings";
-import { FilePicker } from "./file-picker";
 import { BrowseMenu, fileName, menuArrows } from "./card-menu";
 import { browseShown, hiddenMatches, toggleHidden, type HiddenView } from "./browse-hidden";
 import { BrowseTickArea, TickableCard } from "./browse-ticking";
 import { closesOutside } from "./overlay";
-import { OwnCopyChips, OwnCopyPrompt } from "./own-copy-setup";
+import { OwnCopyChips } from "./own-copy-setup";
+import { savedNarrowing, savedSort } from "./catalog-defaults";
 import { LinuxBuildNotice, LinuxBuildStrip } from "./linux-build-ui";
 import { ShareSetupPrompt, useShareSetup } from "./share-setup-ui";
 import { copiesNeeded } from "./own-copy";
@@ -142,8 +141,7 @@ export function App() {
   useDiscordPresence();
   useDownloadCache();
   const { library, client, settings, setSettings, config, catalog, catalogTotal, consoles, remember, setNotice } = useLauncher();
-  // TV mode, a larger look over the library and Browse: turned on, or by itself in Steam's Game Mode.
-  const tv = tvModeOn(settings, config);
+  // TV mode (tv/TvHost.tsx) shows over all this once turned on, or by itself in Steam's Game Mode.
   const setTv = (on: boolean) => setSettings({ ...settings, tvMode: on ? "on" : "off" });
   useAnnouncementsCheck(client);
   useTidyDismissals();
@@ -514,21 +512,19 @@ export function App() {
   const brandIconOnly = brandHome === "icon";
   return (
     <DiscussionNavProvider value={discussionNav}>
-    <div className={`${tv ? "shell tv-mode" : "shell"} fixed inset-0 flex flex-col overflow-x-auto overflow-y-hidden bg-bg [--gutter:clamp(24px,3.5vw,56px)] max-[600px]:[--gutter:14px]`}>
+    <div className="shell fixed inset-0 flex flex-col overflow-x-auto overflow-y-hidden bg-bg [--gutter:clamp(24px,3.5vw,56px)] max-[600px]:[--gutter:14px]">
       {resizeEdges(config.os, buttons, maximized) && <ResizeEdges />}
       <header
         ref={topBar}
-        className={`${buttons === "none" ? "topbar" : "topbar with-window-controls"} relative z-5 flex flex-none items-center py-3 max-[600px]:py-2.5 min-[521px]:min-w-max ${
-          tv
-            ? `gap-4 pl-[var(--gutter)] ${buttons === "none" ? "pr-[var(--gutter)]" : "pr-0"}`
-            : `gap-7 pl-3.5 ${buttons === "none" ? "pr-1.5" : "pr-0"} max-[600px]:gap-3.5 max-[520px]:flex-wrap max-[520px]:gap-x-2.5 max-[520px]:gap-y-2 max-[520px]:pr-2.5 data-[compact=2]:gap-3.5 data-[compact=3]:gap-3.5`
-        }`}
+        className={`${buttons === "none" ? "topbar" : "topbar with-window-controls"} relative z-5 flex flex-none items-center gap-7 py-3 pl-3.5 ${
+          buttons === "none" ? "pr-1.5" : "pr-0"
+        } max-[600px]:gap-3.5 max-[600px]:py-2.5 min-[521px]:min-w-max max-[520px]:flex-wrap max-[520px]:gap-x-2.5 max-[520px]:gap-y-2 max-[520px]:pr-2.5 data-[compact=2]:gap-3.5 data-[compact=3]:gap-3.5`}
         data-color={settings.topBarColor ?? "match"}
         onMouseDown={buttons === "window" ? (e) => moveWindow(e, movesByPage(config.x11, maximized)) : undefined}
         onContextMenu={(e) => {
-          // Past the tabs, not in TV mode (its own look) nor on the window's buttons.
+          // Past the tabs, not on the window's buttons.
           const tabs = e.currentTarget.querySelector("nav");
-          if (tv || !tabs || e.clientX <= tabs.getBoundingClientRect().right || (e.target as Element).closest(".window-controls")) return;
+          if (!tabs || e.clientX <= tabs.getBoundingClientRect().right || (e.target as Element).closest(".window-controls")) return;
           e.preventDefault();
           setTopBarMenu({ x: e.clientX, y: e.clientY });
         }}
@@ -545,7 +541,7 @@ export function App() {
             <img src="/quiver-icon-96.png" alt="" width="40" height="40" className="size-10 max-[760px]:size-[34px]" />
             <span
               className={
-                brandIconOnly || tv
+                brandIconOnly
                   ? "hidden"
                   : 'flex items-center gap-3.5 text-[28px] font-bold tracking-[-1.3px] max-[760px]:text-[22px] max-[600px]:hidden max-[520px]:flex max-[520px]:text-[22px] max-[380px]:hidden [[data-compact="2"]_&]:hidden [[data-compact="3"]_&]:hidden'
               }
@@ -554,47 +550,36 @@ export function App() {
             </span>
           </button>
         )}
-        {/* data-tabs: a controller's shoulder buttons go between them, as between TV mode's tabs (spatial.ts). */}
+        {/* data-tabs: a controller's shoulder buttons go between them (spatial.ts). */}
         <nav
           data-tabs
           className={`mr-auto flex gap-1 ${brandHome === "full" ? "ml-[clamp(0px,2.5vw,32px)]" : "ml-0"} max-[520px]:order-1 max-[520px]:m-0 max-[520px]:basis-full [[data-compact="2"]_&]:ml-0 [[data-compact="3"]_&]:ml-0 [[data-pad-look]_&]:order-2 [[data-pad-look]_&]:m-0 [[data-pad-look]_&]:translate-x-[var(--pages-shift,0px)]`}
         >
-          {tv && <TabPrompt step="prevTab" />}
           <button
-            className={`${tab === "library" && !pageOpen ? "active " : ""}relative inline-flex items-baseline gap-[7px] rounded-lg px-3.5 py-[7px] text-text-3 transition-[background-color,color] duration-180 hover:text-strong [&>svg]:self-center [&>svg]:transition-colors [&>svg]:duration-180 [&.active>svg]:text-accent after:absolute after:inset-x-3 after:scale-x-0 after:rounded after:bg-[color-mix(in_srgb,var(--text-3)_40%,transparent)] after:opacity-0 after:transition-[transform,opacity] after:duration-180 after:content-[''] hover:after:scale-x-100 hover:after:opacity-100 [&.active]:after:scale-x-100 [&.active]:after:bg-accent [&.active]:after:opacity-100 max-[520px]:flex-1 max-[520px]:justify-center [[data-compact="2"]_&]:px-2.5 [[data-compact="3"]_&]:px-2 [[data-color="match"]_&]:bg-transparent [[data-pad-look]_&]:isolate [[data-pad-look]_&]:bg-transparent [[data-pad-look]_&]:transition-none [[data-pad-look]_&]:after:hidden [[data-pad-look]_&>svg]:transition-none [[data-pad-look][data-heading]_&]:[&.active:not([data-heading])]:text-text-3 [[data-pad-look][data-heading]_&]:[&.active:not([data-heading])>svg]:text-inherit [[data-pad-look][data-heading]_&]:data-[heading]:text-strong [[data-pad-look][data-heading]_&]:data-[heading]:[&>svg]:text-accent ${
-              tv
-                ? "text-base font-semibold hover:bg-transparent [&.active]:bg-transparent [&.active]:text-accent after:bottom-0 after:h-1"
-                : "font-medium hover:bg-field [&.active]:bg-field [&.active]:text-strong after:bottom-px after:h-0.5"
-            }`}
+            className={`${tab === "library" && !pageOpen ? "active " : ""}relative inline-flex items-baseline gap-[7px] rounded-lg px-3.5 py-[7px] font-medium text-text-3 transition-[background-color,color] duration-180 hover:bg-field hover:text-strong [&.active]:bg-field [&.active]:text-strong [&>svg]:self-center [&>svg]:transition-colors [&>svg]:duration-180 [&.active>svg]:text-accent after:absolute after:inset-x-3 after:bottom-px after:h-0.5 after:scale-x-0 after:rounded after:bg-[color-mix(in_srgb,var(--text-3)_40%,transparent)] after:opacity-0 after:transition-[transform,opacity] after:duration-180 after:content-[''] hover:after:scale-x-100 hover:after:opacity-100 [&.active]:after:scale-x-100 [&.active]:after:bg-accent [&.active]:after:opacity-100 max-[520px]:flex-1 max-[520px]:justify-center [[data-compact="2"]_&]:px-2.5 [[data-compact="3"]_&]:px-2 [[data-color="match"]_&]:bg-transparent [[data-pad-look]_&]:isolate [[data-pad-look]_&]:bg-transparent [[data-pad-look]_&]:transition-none [[data-pad-look]_&]:after:hidden [[data-pad-look]_&>svg]:transition-none [[data-pad-look][data-heading]_&]:[&.active:not([data-heading])]:text-text-3 [[data-pad-look][data-heading]_&]:[&.active:not([data-heading])>svg]:text-inherit [[data-pad-look][data-heading]_&]:data-[heading]:text-strong [[data-pad-look][data-heading]_&]:data-[heading]:[&>svg]:text-accent`}
             aria-current={tab === "library" && !top ? "page" : undefined}
             onClick={() => switchTab("library")}
           >
             <Library size={16} aria-hidden="true" /> <Trans>Library</Trans> <span className='count ml-1 text-xs text-muted [[data-compact="3"]_&]:hidden'>{library.length}</span>
           </button>
           <button
-            className={`${tab === "browse" && !pageOpen ? "active " : ""}relative inline-flex items-baseline gap-[7px] rounded-lg px-3.5 py-[7px] text-text-3 transition-[background-color,color] duration-180 hover:text-strong [&>svg]:self-center [&>svg]:transition-colors [&>svg]:duration-180 [&.active>svg]:text-accent after:absolute after:inset-x-3 after:scale-x-0 after:rounded after:bg-[color-mix(in_srgb,var(--text-3)_40%,transparent)] after:opacity-0 after:transition-[transform,opacity] after:duration-180 after:content-[''] hover:after:scale-x-100 hover:after:opacity-100 [&.active]:after:scale-x-100 [&.active]:after:bg-accent [&.active]:after:opacity-100 max-[520px]:flex-1 max-[520px]:justify-center [[data-compact="2"]_&]:px-2.5 [[data-compact="3"]_&]:px-2 [[data-color="match"]_&]:bg-transparent [[data-pad-look]_&]:isolate [[data-pad-look]_&]:bg-transparent [[data-pad-look]_&]:transition-none [[data-pad-look]_&]:after:hidden [[data-pad-look]_&>svg]:transition-none [[data-pad-look][data-heading]_&]:[&.active:not([data-heading])]:text-text-3 [[data-pad-look][data-heading]_&]:[&.active:not([data-heading])>svg]:text-inherit [[data-pad-look][data-heading]_&]:data-[heading]:text-strong [[data-pad-look][data-heading]_&]:data-[heading]:[&>svg]:text-accent ${
-              tv
-                ? "text-base font-semibold hover:bg-transparent [&.active]:bg-transparent [&.active]:text-accent after:bottom-0 after:h-1"
-                : "font-medium hover:bg-field [&.active]:bg-field [&.active]:text-strong after:bottom-px after:h-0.5"
-            }`}
+            className={`${tab === "browse" && !pageOpen ? "active " : ""}relative inline-flex items-baseline gap-[7px] rounded-lg px-3.5 py-[7px] font-medium text-text-3 transition-[background-color,color] duration-180 hover:bg-field hover:text-strong [&.active]:bg-field [&.active]:text-strong [&>svg]:self-center [&>svg]:transition-colors [&>svg]:duration-180 [&.active>svg]:text-accent after:absolute after:inset-x-3 after:bottom-px after:h-0.5 after:scale-x-0 after:rounded after:bg-[color-mix(in_srgb,var(--text-3)_40%,transparent)] after:opacity-0 after:transition-[transform,opacity] after:duration-180 after:content-[''] hover:after:scale-x-100 hover:after:opacity-100 [&.active]:after:scale-x-100 [&.active]:after:bg-accent [&.active]:after:opacity-100 max-[520px]:flex-1 max-[520px]:justify-center [[data-compact="2"]_&]:px-2.5 [[data-compact="3"]_&]:px-2 [[data-color="match"]_&]:bg-transparent [[data-pad-look]_&]:isolate [[data-pad-look]_&]:bg-transparent [[data-pad-look]_&]:transition-none [[data-pad-look]_&]:after:hidden [[data-pad-look]_&>svg]:transition-none [[data-pad-look][data-heading]_&]:[&.active:not([data-heading])]:text-text-3 [[data-pad-look][data-heading]_&]:[&.active:not([data-heading])>svg]:text-inherit [[data-pad-look][data-heading]_&]:data-[heading]:text-strong [[data-pad-look][data-heading]_&]:data-[heading]:[&>svg]:text-accent`}
             aria-current={tab === "browse" && !top ? "page" : undefined}
             onClick={() => switchTab("browse")}
           >
             <Compass size={16} aria-hidden="true" /> <Trans comment="The tab with the catalog of apps">Discover</Trans>
             {catalogTotal !== undefined && <span className='count ml-1 text-xs text-muted [[data-compact="3"]_&]:hidden'>{catalogTotal}</span>}
           </button>
-          {tv && <TabPrompt step="nextTab" />}
         </nav>
-        {tv && <Clock />}
         {/* The line under the open page while a controller's in use (top-bar-look.ts): here from the start, as putting it on the page restyled every card. */}
         <span className="topbar-slider pointer-events-none absolute top-0 left-0 z-[2] h-0.5 rounded bg-accent opacity-0 will-change-transform [[data-pad-look]_&]:m-0" aria-hidden="true" />
-        {/* In the player's order, those they hid left out (Settings → General → Top Bar); Leave TV mode always shows. */}
+        {/* In the player's order, those they hid left out (Settings → General → Top Bar). */}
         {topBarOrder(settings.topBarOrder).map((b) => {
-          if (!topBarShows(topBarHidden(settings.topBarHidden, config.os), b) && !(b === "tv" && tv)) return null;
+          if (!topBarShows(topBarHidden(settings.topBarHidden, config.os), b)) return null;
           // Settings → Top Bar's Layout switch: List, Grid and Simple as one switch, in Change layout's place (its chip there
           // stands for it); Simple's own button none.
           if (settings.topBarLayoutTabs && (b === "layout" || b === "grid" || b === "row")) {
-            if (b !== "layout" || tab !== "library" || tv) return null;
+            if (b !== "layout" || tab !== "library") return null;
             const tabs: [Layout, string, ReactNode][] = [
               ...(sidebarFits ? [["sidebar", t({ message: "List", comment: "Top bar's layout switch: the library as a list" }), <PanelLeft size={18} />] as [Layout, string, ReactNode]] : []),
               ["grid", t({ message: "Grid", comment: "Top bar's layout switch: the library as a grid" }), <LayoutGrid size={18} />],
@@ -620,8 +605,8 @@ export function App() {
           }
           // A line the player put between buttons.
           if (isDivider(b)) return <span key={b} className='topbar-divider h-[22px] w-px flex-none self-center bg-line-strong [[data-compact="3"]_&]:hidden' aria-hidden="true" />;
-          // Its name beside its icon, where the player asked for names (not in TV mode, whose look is its own).
-          const name = (isPageButton(b) ? (settings.topBarPageNames ?? true) : settings.topBarNames) && !tv ? topBarLabel(b) : undefined;
+          // Its name beside its icon, where the player asked for names.
+          const name = (isPageButton(b) ? (settings.topBarPageNames ?? true) : settings.topBarNames) ? topBarLabel(b) : undefined;
           const nameText = name && <span className={TOPBAR_NAME_CLASS}>{name}</span>;
           switch (b) {
             case "account":
@@ -638,7 +623,6 @@ export function App() {
               const pressedSvg = b === "layout" ? "aria-pressed:text-accent aria-pressed:[&_svg_rect]:fill-current aria-pressed:[&_svg_rect]:[fill-opacity:0.35]" : "aria-pressed:text-accent aria-pressed:[&_svg_rect]:fill-current";
               return (
                 tab === "library" &&
-                !tv &&
                 (b !== "layout" || sidebarFits) && (
                   <button
                     key={b}
@@ -664,19 +648,7 @@ export function App() {
                 </button>
               );
             case "tv":
-              return tv ? (
-                <button
-                  key={b}
-                  type="button"
-                  className="tv-leave inline-flex h-[38px] shrink-0 items-center gap-2 rounded-lg bg-field px-3.5 text-sm font-semibold whitespace-nowrap text-inherit hover:bg-field-hover hover:text-strong max-[600px]:size-9 max-[600px]:justify-center max-[600px]:p-0"
-                  onClick={() => setTv(false)}
-                >
-                  <LogOut size={17} aria-hidden="true" />{" "}
-                  <span className="tv-leave-label max-[600px]:sr-only">
-                    <Trans comment="Button: back from TV mode to the usual launcher">Leave TV mode</Trans>
-                  </span>
-                </button>
-              ) : (
+              return (
                 <button key={b} className={topbarIconClass("tv-button", Boolean(name))} aria-label={t`TV mode`} title={t`TV mode: for a controller, the couch and a Steam Deck`} onClick={() => setTv(true)}>
                   <Tv size={19} />
                   {nameText}
@@ -734,7 +706,6 @@ export function App() {
                     <AppPage
                       entry={view.entry}
                       at={view.at}
-                      tv={tv}
                       back={backFrom(i)}
                       toLibrary={!stack[i - 1] && tab === "library"}
                       toDiscover={!stack[i - 1] && tab === "browse" && !query}
@@ -764,7 +735,7 @@ export function App() {
           {/* The screen's name for screen readers and heading lists; the top bar's tab shows it to everyone else. */}
           <h1 className="sr-only">{tab === "library" ? <Trans>Library</Trans> : <Trans comment="The tab with the catalog of apps">Discover</Trans>}</h1>
           {/* A download under way always shows how it's going, over whichever banner has its turn. */}
-          {strip && <DownloadsStrip onOpen={openDownloads} active offerUpdates={tab === "library" && !tv} />}
+          {strip && <DownloadsStrip onOpen={openDownloads} active offerUpdates={tab === "library"} />}
           {/*
             One banner at a time, the most pressing first (app.css shows only the first that has something to say):
             the usage-data notice, the launcher's update, updates for apps, bringing over Quiver Launcher 3, then the
@@ -774,9 +745,9 @@ export function App() {
             <TelemetryNotice />
             <UpdateBanner />
             {/* The updates waiting: the library's to offer, not Browse's; in TV mode, the Downloads button's count says so. */}
-            {strip && tab === "library" && !tv && <DownloadsStrip onOpen={openDownloads} active={false} />}
+            {strip && tab === "library" && <DownloadsStrip onOpen={openDownloads} active={false} />}
             {/* On Linux: apps on Windows' build that have a Linux one now, whichever way they were updated. */}
-            {tab === "library" && !tv && <LinuxBuildStrip />}
+            {tab === "library" && <LinuxBuildStrip />}
             {/* Bringing over Quiver Launcher 3: Settings has what comes and the choices it takes. */}
             <OldLibrary onOpen={() => open({ kind: "settings", section: "updates", anchor: "v3" })} />
             {/* Once, for a player set up before Game copies: where their ROMs and disc images are. */}
@@ -807,25 +778,15 @@ export function App() {
       {signingIn && <SignIn onClose={() => setSigningIn(false)} />}
       {announcementsOpen && <AnnouncementsDialog onClose={() => setAnnouncementsOpen(false)} />}
       {adding && <AddApp onClose={() => setAdding(false)} onOpen={openApp} />}
-      <ChooseFile />
-      <UnverifiedPrompt />
-      <SetupPrompt />
+      {!tvModeOn(settings, config) && <ChooseFile />}
       <UninstallPrompt />
       <RenameFolderPrompt />
       <GameFailedPrompt />
       <RenamePrompt />
-      <PlaceAppPrompt />
       <AddFilesPrompt />
       <ChangeVersion />
-      <ProgramPrompt />
-      <SavesConflictPrompt />
-      <PortPreparePrompt />
-      <SavesPlacesPrompt />
-      <SavesFullPrompt onFreeUp={() => open({ kind: "settings", section: "cloud" })} />
-      <OwnCopyPrompt />
-      <Notice />
-      {/* Over every dialog that asks for a file or a folder, in Steam's Game Mode. */}
-      <FilePicker />
+      {!tvModeOn(settings, config) && <ProgramPrompt />}
+      {!tvModeOn(settings, config) && <SavesFullPrompt onFreeUp={() => open({ kind: "settings", section: "cloud" })} />}
     </div>
     </DiscussionNavProvider>
   );
@@ -837,7 +798,11 @@ export function App() {
  */
 function BackToTop() {
   const [shown, setShown] = useState(false);
+  const { settings, config } = useLauncher();
+  // Not under TV mode: its every scroll measured the desktop's page, out of sight under it (app.css).
+  const tv = tvModeOn(settings, config);
   useEffect(() => {
+    if (tv) return;
     const check = () => {
       const page = pageArea();
       setShown(page.scrollTop > page.clientHeight);
@@ -850,7 +815,7 @@ function BackToTop() {
       window.removeEventListener("scroll", check, { capture: true });
       window.removeEventListener("resize", check);
     };
-  }, []);
+  }, [tv]);
   if (!shown) return null;
   return (
     // A click doesn't take the focus, so it goes up from wherever it was.
@@ -863,22 +828,6 @@ function BackToTop() {
     >
       <ArrowUp size={20} />
     </button>
-  );
-}
-
-/** An app's description on its page: two lines, and a click opens the rest of it downward (and folds it again). */
-function Tagline({ text }: { text: string }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <p
-      className={`app-tagline mt-0.5 mb-0 max-w-[660px] cursor-pointer text-sm leading-normal text-text-2 transition-colors duration-150 hover:text-strong motion-reduce:transition-none [.app-backdrop.has-art_&]:[text-shadow:0_1px_10px_rgb(0_0_0/0.68)] [.app-page[data-tv]_&]:max-w-[820px] [.app-page[data-tv]_&]:text-lg ${
-        open ? "block overflow-hidden animate-[tagline-open_0.24s_cubic-bezier(0.22,1,0.36,1)]" : "line-clamp-2"
-      }`}
-      data-open={open || undefined}
-      onClick={() => setOpen(!open)}
-    >
-      {text}
-    </p>
   );
 }
 
@@ -968,11 +917,9 @@ function BrowsePage({
   // runs ("here"), since only those apps can be installed here.
   const fromSaved = (d?: CatalogDefaults): BrowseFilters => ({
     platforms: ["here"],
-    sort: SORTS.find((s) => s === d?.sort) ?? "added",
-    projectTypes: d?.projectTypes?.filter((t): t is ProjectType => t in PROJECT_TYPES).slice(0, 4),
+    sort: savedSort(d) ?? "added",
     consoles: d?.console ? [d.console] : undefined,
-    ai: d?.ai === "no-generated" || d?.ai === "no-ai" ? d.ai : undefined,
-    setup: d?.setup === "easy" ? "easy" : undefined,
+    ...savedNarrowing(d),
   });
   const [filters, setFilters] = useState(() => kept?.filters ?? fromSaved(saved));
   // The grid as Browse last showed it for this search and these filters, a moment ago (browse-memory.ts): shown at
@@ -1739,14 +1686,24 @@ function Action({ entry, apart, reasonElsewhere }: { entry: Entry; apart?: boole
         {playLabel}
       </button>
     );
+  const inLibrary = library.some((i) => i.id === entry.id);
+  const add = (className: string) => (
+    <button className={className} key="add" onClick={() => addToLibrary(entry)}>
+      <Plus size={15} aria-hidden="true" /> <Trans comment="Button that adds an app to the library without installing it">Add</Trans>
+    </button>
+  );
   if (!availableOn(entry, config.os)) {
     const os = OS_NAMES[config.os] ?? config.os;
-    const hasReleases = !isLocal(entry.id) && Boolean(entry.verified || entry.lastReleaseVersion);
+    const hasReleases = !isLocal(entry.id) && canAdd(entry);
+    // Add puts it in the library for the player's devices it's for, downloading nothing here; its card says so once it's there.
+    const adds = hasReleases && !inLibrary;
+    if (adds && !apart) return add("primary wide");
     return apart && hasReleases ? (
       <div className="unavailable-row flex flex-wrap items-center gap-3">
         <p className="unavailable m-0 py-1.5 text-center text-xs text-muted">
           <Trans>Not available for {os}</Trans>
         </p>
+        {adds && add(heroPrimary)}
         <button type="button" className={heroSecondary} onClick={() => void get(entry, undefined, { pickFile: true })}>
           <Trans>Choose a file anyway…</Trans>
         </button>
@@ -1765,12 +1722,7 @@ function Action({ entry, apart, reasonElsewhere }: { entry: Entry; apart?: boole
       </p>
     );
   // Not in the library yet: Add puts it there without downloading it, and Install takes its place.
-  if (!library.some((i) => i.id === entry.id))
-    return (
-      <button className={apart ? heroPrimaryWide : "primary wide"} key="add" onClick={() => addToLibrary(entry)}>
-        <Plus size={15} aria-hidden="true" /> <Trans comment="Button that adds an app to the library without installing it">Add</Trans>
-      </button>
-    );
+  if (!inLibrary) return add(apart ? heroPrimaryWide : "primary wide");
   if (noWayOff) return withDialogs(<div className={apart ? heroRow : "row"}>{choose}</div>);
   const name = entry.projectName;
   const builds = config.os === "linux" && entry.supportedOS.includes("linux") && entry.supportedOS.includes("windows");
@@ -1816,7 +1768,6 @@ function AppPage({
   toLibrary,
   toDiscover,
   at,
-  tv = false,
   onClose,
   onHidden,
   onReplaceApp,
@@ -1833,11 +1784,6 @@ function AppPage({
   toDiscover?: boolean;
   /** Opened at its Releases, with that version's notes open, at its feedback, or at its README, rather than at the top of its Overview. */
   at?: PageAt;
-  /**
-   * Over TV mode: a larger header with its art, read from across a room, and only the buttons for playing it there
-   * (its folder and uninstalling are on its Manage tab); Back (B) goes home; the README waits to be asked for.
-   */
-  tv?: boolean;
   onClose?: () => void;
   /** Opened from Discover, which leaves hidden apps out: hiding it from Discover goes back there. */
   onHidden?: () => void;
@@ -1917,13 +1863,12 @@ function AppPage({
     askManage(null);
   }, [managing]); // eslint-disable-line react-hooks/exhaustive-deps
   const readmeAsked = !!at && "readme" in at;
-  const [readme, setReadme] = useState(readmeAsked);
   // The app whose README came (or turned out to have none), so More like this, under it, can show.
   const [readmeIn, setReadmeIn] = useState<string>();
   // Wide enough, a catalog app's tabs have its facts and how it runs in a column beside them.
   const page = useRef<HTMLElement>(null);
   const wide = useWiderThan(page, RAIL_FROM);
-  const rail = site && !tv && wide;
+  const rail = site && wide;
   // A discussion opened from its Discussions tab, in place of its list there.
   const thread = useThread();
   // Every release, asked for once the player opens the Releases tab or points
@@ -2159,21 +2104,19 @@ function AppPage({
       {tab === "overview" && (
         <>
           {/* Zero-scroll KPI strip: version, download/recency, clickable health, playtime/library. */}
-          {!tv && (
-            <AppKpiStrip
-              entry={entry}
-              install={install}
-              item={item}
-              os={config.os}
-              arch={config.arch}
-              updateVersion={update && hasUpdate(known, install) ? updateVersion : undefined}
-              withdrawn={Boolean(pulled || (entry.verified && pulledVerified(catalog[entry.id])))}
-              latestHistory={history.items?.[0]}
-              onOpenReleases={site ? () => setTab("releases") : undefined}
-              onOpenFeedback={site ? () => openFeedback() : undefined}
-              onOpenManage={item || install ? () => setTab("computer") : undefined}
-            />
-          )}
+          <AppKpiStrip
+            entry={entry}
+            install={install}
+            item={item}
+            os={config.os}
+            arch={config.arch}
+            updateVersion={update && hasUpdate(known, install) ? updateVersion : undefined}
+            withdrawn={Boolean(pulled || (entry.verified && pulledVerified(catalog[entry.id])))}
+            latestHistory={history.items?.[0]}
+            onOpenReleases={site ? () => setTab("releases") : undefined}
+            onOpenFeedback={site ? () => openFeedback() : undefined}
+            onOpenManage={item || install ? () => setTab("computer") : undefined}
+          />
           {/* A Linux build came out since the player installed Windows' through Wine: first, as it changes how it plays. */}
           {site && <LinuxBuildNotice entry={entry} />}
           {/* Short, general facts first, over the README, which can run long: beside it, with the column. */}
@@ -2181,18 +2124,7 @@ function AppPage({
           {/* Under its facts, as on the website: something there wrong or missing, for maintainers to fix. */}
           {site && !rail && <CorrectionStatusPanel entry={entry} />}
           {site && !rail && <ShareSetupPrompt entry={entry} install={install} onSignIn={onSignIn} />}
-          {/* In TV mode, long and full of links: there when asked for. */}
-          {tv && !readme ? (
-            <button
-              type="button"
-              className="panel-action opens tv-readme flex min-h-[38px] w-full items-center justify-start gap-2.5 rounded-xl bg-field px-[22px] py-[18px] text-left text-base font-medium whitespace-nowrap hover:bg-field-hover after:mr-[3px] after:ml-auto after:size-1.5 after:flex-none after:-rotate-45 after:border-r-[1.5px] after:border-b-[1.5px] after:border-muted after:content-[''] [&>svg]:flex-none [&>svg]:text-text-3"
-              onClick={() => setReadme(true)}
-            >
-              <BookOpen size={18} aria-hidden="true" /> <Trans>Read the README</Trans>
-            </button>
-          ) : (
-            <Readme entry={entry} source={source} asked={readmeAsked} tall={rail} onArrived={() => setReadmeIn(entry.slug)} />
-          )}
+          <Readme entry={entry} source={source} asked={readmeAsked} tall={rail} onArrived={() => setReadmeIn(entry.slug)} />
         </>
       )}
       {tab === "media" && <MediaTab videos={media} slug={entry.slug} />}
@@ -2216,18 +2148,14 @@ function AppPage({
       )}
     </>
   );
-  const heroBtnSurface = tv && hero
-    ? "border border-white/22 bg-[rgb(12_17_25/0.66)] text-[#f3f7fb] backdrop-blur-[8px] hover:border-white/34 hover:bg-[rgb(20_28_40/0.84)] hover:text-white focus-visible:border-white/34 focus-visible:bg-[rgb(20_28_40/0.84)] focus-visible:text-white"
-    : "border border-line-strong bg-panel text-text-2 hover:border-line-strong hover:bg-field-hover hover:text-strong focus-visible:border-line-strong focus-visible:bg-field-hover focus-visible:text-strong";
-  const heroDangerSurface = tv && hero
-    ? "border border-[rgb(248_113_113/0.35)] bg-[rgb(12_17_25/0.66)] text-[#fca5a5] backdrop-blur-[8px] hover:border-[rgb(248_113_113/0.6)] hover:bg-[rgb(127_29_29/0.72)] hover:text-white focus-visible:border-[rgb(248_113_113/0.6)] focus-visible:bg-[rgb(127_29_29/0.72)] focus-visible:text-white"
-    : "border border-line-strong bg-panel text-danger hover:border-[color-mix(in_srgb,var(--danger)_45%,var(--line-strong))] hover:bg-[color-mix(in_srgb,var(--danger)_14%,var(--panel))] hover:text-[var(--red-strong)] focus-visible:border-[color-mix(in_srgb,var(--danger)_45%,var(--line-strong))] focus-visible:bg-[color-mix(in_srgb,var(--danger)_14%,var(--panel))] focus-visible:text-[var(--red-strong)]";
-  const heroIconBtnClass = `inline-flex items-center justify-center font-semibold whitespace-nowrap transition-[background-color,color,border-color,box-shadow,opacity,transform] duration-150 motion-reduce:transition-none [&_svg]:size-[18px] ${
-    tv ? "size-[54px] rounded-xl text-lg" : "size-[44px] rounded-[10px] text-[15px]"
-  }`;
+  const heroBtnSurface =
+    "border border-line-strong bg-panel text-text-2 hover:border-line-strong hover:bg-field-hover hover:text-strong focus-visible:border-line-strong focus-visible:bg-field-hover focus-visible:text-strong";
+  const heroDangerSurface =
+    "border border-line-strong bg-panel text-danger hover:border-[color-mix(in_srgb,var(--danger)_45%,var(--line-strong))] hover:bg-[color-mix(in_srgb,var(--danger)_14%,var(--panel))] hover:text-[var(--red-strong)] focus-visible:border-[color-mix(in_srgb,var(--danger)_45%,var(--line-strong))] focus-visible:bg-[color-mix(in_srgb,var(--danger)_14%,var(--panel))] focus-visible:text-[var(--red-strong)]";
+  const heroIconBtnClass =
+    "inline-flex size-[44px] items-center justify-center rounded-[10px] text-[15px] font-semibold whitespace-nowrap transition-[background-color,color,border-color,box-shadow,opacity,transform] duration-150 motion-reduce:transition-none [&_svg]:size-[18px]";
   const capsule = entry.libraryArt?.capsule;
   const appIcon = entry.artwork ?? entry.libraryArt?.logo;
-  const splitHero = !tv;
   const eyebrowText = [eyebrow, entry.games.length === 0 && PROJECT_TYPES[entry.projectType] && i18n._(PROJECT_TYPES[entry.projectType])]
     .filter(Boolean)
     .join(" · ")
@@ -2286,29 +2214,9 @@ function AppPage({
     </div>
   );
   return (
-    <section ref={page} className="app-page" data-tv={tv || undefined} aria-label={entry.projectName}>
-      <div
-        className={
-          splitHero
-            ? "app-hero-split @container/hero relative z-[2] isolate bg-bg"
-            : `app-backdrop${tv && hero ? " has-art" : ""} relative z-[2] isolate bg-[radial-gradient(120%_90%_at_20%_0%,var(--backdrop-1)_0%,var(--backdrop-2)_55%,var(--bg)_100%)] in-[.tv-mode_.page-layer]:bg-none before:pointer-events-none before:absolute before:inset-0 before:-z-10 before:bg-[linear-gradient(90deg,rgb(9_13_20/0.84)_0%,rgb(9_13_20/0.58)_38%,rgb(9_13_20/0.14)_62%,transparent_82%)] before:content-[''] after:pointer-events-none after:absolute after:inset-0 after:-z-10 after:bg-[linear-gradient(180deg,rgb(8_12_18/0.22)_0%,transparent_26%,transparent_66%,var(--bg)_100%)] after:content-[''] ${
-                tv && hero
-                  ? 'max-[600px]:before:bg-[linear-gradient(90deg,rgb(9_13_20/0.86)_0%,rgb(9_13_20/0.68)_55%,rgb(9_13_20/0.44)_100%)] [[data-theme="light"]_&]:border-b [[data-theme="light"]_&]:border-slate-900/12 [[data-theme="light"]_&]:after:bg-[linear-gradient(180deg,rgb(9_13_20/0.22)_0%,transparent_28%,rgb(9_13_20/0.16)_76%,rgb(9_13_20/0.52)_100%)]'
-                  : '[[data-theme="light"]_&]:before:bg-none [[data-theme="light"]_&]:after:bg-none'
-              }`
-        }
-      >
-        {tv && hero && (
-          <SourcedImage
-            key={hero}
-            className="backdrop-art absolute inset-0 -z-20 size-full animate-[app-cover-in_0.16s_ease_backwards] object-cover object-[center_26%] opacity-[var(--backdrop-art)] saturate-[1.08] contrast-[1.03] in-[.tv-mode_.page-layer]:[mask-image:linear-gradient(transparent,#000_96px)] motion-reduce:animate-none"
-            sources={launcherHero(hero)}
-            alt=""
-            priority
-            onFail={() => {}}
-          />
-        )}
-        {splitHero && hero && (
+    <section ref={page} className="app-page" aria-label={entry.projectName}>
+      <div className="app-hero-split @container/hero relative z-[2] isolate bg-bg">
+        {hero && (
           <div className="app-hero-art pointer-events-none absolute inset-x-0 top-0 z-[-1] h-[clamp(150px,22cqw,280px)] overflow-hidden">
             <SourcedImage
               key={hero}
@@ -2324,41 +2232,36 @@ function AppPage({
             />
           </div>
         )}
-        <div className={splitHero ? "px-[var(--gutter)]" : undefined}>
+        <div className="px-[var(--gutter)]">
         <div
-          className={`backdrop-inner relative mx-auto w-[min(100%,max(1200px,82%),1600px)] ${
-            tv
-              ? `${hero ? "flex min-h-[max(360px,46vh)] flex-col justify-between gap-7 " : ""}px-[var(--gutter)] pt-9 pb-[22px]`
-              : `flex flex-col ${hero ? "pt-4 pb-5" : "gap-3.5 pt-4 pb-5"}`
+          className={`backdrop-inner relative mx-auto flex w-[min(100%,max(1200px,82%),1600px)] flex-col ${
+            hero ? "pt-4 pb-5" : "gap-3.5 pt-4 pb-5"
           }`}
         >
-          {/* Top navigation bar: compact floating glass pill over art on desktop, full path in TV mode */}
+          {/* Top navigation bar: compact floating glass pill over art */}
           <div
             className={`app-path flex flex-wrap items-center gap-x-2.5 gap-y-1.5 self-start empty:hidden ${
-              splitHero && hero
+              hero
                 ? "rounded-xl border border-white/15 bg-[rgb(12_17_25/0.62)] px-2.5 py-1 text-white shadow-[0_4px_16px_rgb(0_0_0/0.28)] backdrop-blur-md"
                 : ""
             }`}
           >
             {onClose && (
               <button
-                className={`back-link inline-flex items-center self-start bg-transparent font-semibold uppercase transition-[color,opacity] duration-150 motion-reduce:transition-none hover:opacity-100 focus-visible:opacity-100 [&>.lucide-arrow-left]:transition-[translate] [&>.lucide-arrow-left]:duration-300 [&>.lucide-arrow-left]:ease-[cubic-bezier(0.22,1,0.36,1)] hover:[&>.lucide-arrow-left]:-translate-x-1 focus-visible:[&>.lucide-arrow-left]:-translate-x-1 motion-reduce:[&>.lucide-arrow-left]:transition-none ${
-                  tv ? "gap-2.5 py-1.5 text-lg tracking-[1.8px]" : "gap-1.5 py-0.5 text-[11px] tracking-[1.5px]"
-                } ${
+                className={`back-link inline-flex items-center gap-1.5 self-start bg-transparent py-0.5 text-[11px] font-semibold tracking-[1.5px] uppercase transition-[color,opacity] duration-150 motion-reduce:transition-none hover:opacity-100 focus-visible:opacity-100 [&>.lucide-arrow-left]:transition-[translate] [&>.lucide-arrow-left]:duration-300 [&>.lucide-arrow-left]:ease-[cubic-bezier(0.22,1,0.36,1)] hover:[&>.lucide-arrow-left]:-translate-x-1 focus-visible:[&>.lucide-arrow-left]:-translate-x-1 motion-reduce:[&>.lucide-arrow-left]:transition-none ${
                   hero
                     ? "text-white/92 opacity-90 hover:text-white focus-visible:text-white"
                     : "text-text-2 opacity-75 hover:text-strong focus-visible:text-strong"
                 }`}
                 onClick={onClose}
               >
-                <ArrowLeft size={tv ? 18 : 14} />
-                {toLibrary && <Library size={tv ? 16 : 13} aria-hidden="true" />}
-                {toDiscover && <Compass size={tv ? 16 : 13} aria-hidden="true" />}
+                <ArrowLeft size={14} />
+                {toLibrary && <Library size={13} aria-hidden="true" />}
+                {toDiscover && <Compass size={13} aria-hidden="true" />}
                 {back}
-                {tv && <TabPrompt step="back" />}
               </button>
             )}
-            {librarySiblings && onReplaceApp && !tv && (
+            {librarySiblings && onReplaceApp && (
               <div
                 className={`inline-flex items-center overflow-hidden rounded-lg border ${
                   hero ? "border-white/20 bg-white/10" : "border-line-strong/80 bg-panel/75"
@@ -2391,18 +2294,10 @@ function AppPage({
                 </button>
               </div>
             )}
-            {tv && (
-              <>
-                <div className={`eyebrow font-semibold tracking-[1.4px] not-first:before:mr-2.5 not-first:before:content-['/'] text-[13px] ${hero ? "text-white/88 [text-shadow:0_1px_10px_rgb(0_0_0/0.68)]" : "text-muted"}`}>
-                  {eyebrowText}
-                </div>
-                {gameChips}
-              </>
-            )}
           </div>
 
           {/* Unobstructed art breathing space (cover naturally rises into the bottom fade while bottom-aligning flush with the hero) */}
-          {splitHero && hero && (
+          {hero && (
             <div
               className={
                 onClose
@@ -2416,7 +2311,7 @@ function AppPage({
           {/* Zone 2: Clean identity & action stage sitting on solid page background — bottom-aligned baseline across cover, identity, and Play */}
           <div className="app-hero flex flex-col gap-5 @min-[1040px]/hero:flex-row @min-[1040px]/hero:items-end @min-[1040px]/hero:justify-between @min-[1040px]/hero:gap-8">
             <div className="flex min-w-0 flex-1 items-end gap-4 @min-[640px]/hero:gap-6">
-              {splitHero && capsule ? (
+              {capsule ? (
                 <div className="relative shrink-0">
                   <Artwork
                     src={capsule}
@@ -2440,7 +2335,7 @@ function AppPage({
                 />
               )}
               <div className="app-heading flex min-w-0 flex-1 flex-col gap-2">
-                {splitHero && (eyebrowText || gameChips) && (
+                {(eyebrowText || gameChips) && (
                   <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
                     {eyebrowText && (
                       <div className="eyebrow inline-flex items-center gap-1.5 text-[11px] font-semibold tracking-[1.3px] text-accent">
@@ -2455,14 +2350,12 @@ function AppPage({
 
                 <div className="app-title group flex min-w-0 items-center gap-2">
                   <h1
-                    className={`m-0 min-w-0 font-bold leading-[1.12] tracking-tight text-strong ${
-                      tv ? "text-[48px] [text-shadow:0_1px_10px_rgb(0_0_0/0.68)]" : "text-[24px] @min-[640px]/hero:text-[30px] @min-[1040px]/hero:text-[34px]"
-                    }`}
-                    onDoubleClick={item && !tv ? () => askName(item.id) : undefined}
+                    className="m-0 min-w-0 text-[24px] font-bold leading-[1.12] tracking-tight text-strong @min-[640px]/hero:text-[30px] @min-[1040px]/hero:text-[34px]"
+                    onDoubleClick={item ? () => askName(item.id) : undefined}
                   >
                     {entry.projectName}
                   </h1>
-                  {item && !tv && (
+                  {item && (
                     <button
                       type="button"
                       className="title-rename inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border-0 bg-transparent p-0 text-muted opacity-55 group-hover:opacity-100 hover:bg-field-hover hover:text-strong focus-visible:opacity-100"
@@ -2473,7 +2366,7 @@ function AppPage({
                       <Pencil size={15} aria-hidden="true" />
                     </button>
                   )}
-                  {site && !tv && managesCatalog(user) && (
+                  {site && managesCatalog(user) && (
                     <button
                       type="button"
                       className="title-rename title-admin inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-lg border-0 bg-transparent p-0 text-muted opacity-55 group-hover:opacity-100 hover:bg-field-hover hover:text-strong focus-visible:opacity-100"
@@ -2487,7 +2380,7 @@ function AppPage({
                 </div>
 
                 {/* Calm byline row: Developer · OS icons · Version · Easy setup */}
-                {!tv && (developer || entry.supportedOS.length > 0 || hasEasySetup(entry) || versionBadge) && (
+                {(developer || entry.supportedOS.length > 0 || hasEasySetup(entry) || versionBadge) && (
                   <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[13px] text-text-2">
                     {developer && (
                       <span className="inline-flex flex-wrap items-center gap-1.5">
@@ -2508,10 +2401,8 @@ function AppPage({
                   </div>
                 )}
 
-                {tv && entry.description && <Tagline text={entry.description} />}
-
                 {/* Quiet feature highlights separated by a light hairline */}
-                {!tv && features.length > 0 && (
+                {features.length > 0 && (
                   <div className="mt-1 flex flex-wrap items-center gap-x-3.5 gap-y-1 border-t border-line/70 pt-2.5 text-[12px] font-medium text-text-3" aria-label={t`Features`}>
                     {features.slice(0, 6).map((f) => (
                       <span key={f.tag} className="inline-flex items-center gap-1.5">
@@ -2524,11 +2415,9 @@ function AppPage({
               </div>
             </div>
 
-            {tv && versionBadge}
-
             {/* Primary action & status cluster cleanly separated from identity */}
             <div className="app-main-actions flex shrink-0 flex-col items-start gap-2.5 @min-[1040px]/hero:items-end @min-[1040px]/hero:justify-end max-[600px]:items-stretch">
-              {!tv && (site || (install && foldersOn(config.os) && !(job && !("error" in job)))) && (
+              {(site || (install && foldersOn(config.os) && !(job && !("error" in job)))) && (
                 <div className="flex flex-wrap items-center gap-2 @min-[1040px]/hero:max-w-[340px] @min-[1040px]/hero:flex-col @min-[1040px]/hero:items-end">
                   {install && foldersOn(config.os) && !(job && !("error" in job)) && <OwnCopyChips entry={entry} install={install} />}
                   {site && (
@@ -2538,19 +2427,17 @@ function AppPage({
                   )}
                 </div>
               )}
-              <div className="app-actions flex flex-wrap items-center gap-2 @min-[1040px]/hero:flex-nowrap @min-[1040px]/hero:justify-end max-[600px]:[&>.get-split]:min-w-0 max-[600px]:[&>.get-split]:flex-[1_1_150px] max-[600px]:[&>.primary]:min-w-0 max-[600px]:[&>.primary]:flex-[1_1_150px] max-[600px]:[&>.progress-row]:min-w-0 max-[600px]:[&>.progress-row]:flex-[1_1_150px] max-[600px]:[&>.row]:min-w-0 max-[600px]:[&>.row]:flex-[1_1_150px] max-[600px]:[&>.wide]:min-w-0 max-[600px]:[&>.wide]:flex-[1_1_150px]" data-autofocus={tv || undefined}>
+              <div className="app-actions flex flex-wrap items-center gap-2 @min-[1040px]/hero:flex-nowrap @min-[1040px]/hero:justify-end max-[600px]:[&>.get-split]:min-w-0 max-[600px]:[&>.get-split]:flex-[1_1_150px] max-[600px]:[&>.primary]:min-w-0 max-[600px]:[&>.primary]:flex-[1_1_150px] max-[600px]:[&>.progress-row]:min-w-0 max-[600px]:[&>.progress-row]:flex-[1_1_150px] max-[600px]:[&>.row]:min-w-0 max-[600px]:[&>.row]:flex-[1_1_150px] max-[600px]:[&>.wide]:min-w-0 max-[600px]:[&>.wide]:flex-[1_1_150px]">
                 <Action entry={entry} apart />
                 {!install && locatable(entry.id, install, job) && foldersOn(config.os) && !(job && "error" in job) && (
                   <button
-                    className={`inline-flex items-center justify-center gap-2 font-semibold whitespace-nowrap transition-[background-color,color,border-color,box-shadow,opacity,transform] duration-150 motion-reduce:transition-none ${
-                      tv ? "min-h-[54px] rounded-xl px-7 text-lg" : "min-h-[44px] rounded-[10px] px-3.5 text-[15px]"
-                    } ${heroBtnSurface}`}
+                    className={`inline-flex min-h-[44px] items-center justify-center gap-2 rounded-[10px] px-3.5 text-[15px] font-semibold whitespace-nowrap transition-[background-color,color,border-color,box-shadow,opacity,transform] duration-150 motion-reduce:transition-none ${heroBtnSurface}`}
                     onClick={() => void locateInstall(entry)}
                   >
                     <FolderSearch size={17} /> <Trans>Locate existing install…</Trans>
                   </button>
                 )}
-                {install && foldersOn(config.os) && !tv && (
+                {install && foldersOn(config.os) && (
                   <button
                     className={`${heroIconBtnClass} ${heroBtnSurface}`}
                     aria-label={t`Open folder`}
@@ -2570,7 +2457,7 @@ function AppPage({
                     {ownAction.own ? <SquareMenu size={17} /> : <Play size={17} />}
                   </button>
                 )}
-                {install && !install.local && !(job && !("error" in job)) && !tv && (
+                {install && !install.local && !(job && !("error" in job)) && (
                   <button
                     className={`danger ${heroIconBtnClass} ${heroDangerSurface}`}
                     aria-label={t`Uninstall`}
@@ -2580,14 +2467,8 @@ function AppPage({
                     <Trash2 size={17} />
                   </button>
                 )}
-                {site && <MoreActions entry={entry} discover={!item} installed={install && !install.local ? install.version : undefined} install={install} hero={Boolean(hero && tv)} tv={tv} onSignIn={onSignIn} onHidden={onHidden} />}
-                {tv && install && foldersOn(config.os) && !(job && !("error" in job)) && <OwnCopyChips entry={entry} install={install} />}
+                {site && <MoreActions entry={entry} discover={!item} installed={install && !install.local ? install.version : undefined} install={install} onSignIn={onSignIn} onHidden={onHidden} />}
               </div>
-              {tv && site && (
-                <div className="app-feedback-spot w-fit max-w-[min(400px,100%)] shrink-0">
-                  <FeedbackBox entry={entry} count={said} own={own} onShare={share} />
-                </div>
-              )}
             </div>
           </div>
 
@@ -2801,7 +2682,7 @@ function AppPage({
           ref={content}
           className={`${
             rail ? "app-content app-split grid grid-cols-[minmax(0,1fr)_300px] items-start gap-[30px]" : "app-content flex flex-col gap-5"
-          } w-[min(100%,max(1200px,82%),1600px)] min-w-0${tv ? " text-base" : ""}`}
+          } w-[min(100%,max(1200px,82%),1600px)] min-w-0`}
           role={tabs.length && !rail ? "tabpanel" : undefined}
         >
           {rail ? (
@@ -2837,7 +2718,7 @@ function AppPage({
           entry={entry}
           onOpen={onOpenApp}
           action={(e) => <BrowseAction entry={e} onOpen={onOpenApp} />}
-          held={tab === "overview" && !(tv && !readme) && readmeIn !== entry.slug}
+          held={tab === "overview" && readmeIn !== entry.slug}
         />
       )}
     </section>
@@ -2885,7 +2766,6 @@ const PROJECT_TYPES: Record<string, MessageDescriptor> = {
   emulator: msg`Emulator`,
   game: msg`Standalone game`,
 };
-const SORTS = ["added", "updated", "rating", "name"] as const;
 /** Browse's catalog filters; several kinds of project come from saved filters. */
 /** The catalog's filters, with "here" for the platforms this computer runs (catalogOs). */
 type BrowseFilters = Omit<AppQuery, "search" | "cursor" | "limit" | "projectType" | "os" | "console" | "platforms"> & { platforms?: (Os | "here")[] };
@@ -3010,25 +2890,22 @@ function HideButton({ id }: { id: string }) {
  * the library (hiding it also calls onHidden, showing it again doesn't), and Report a problem, whose dialog stays when
  * the menu closes.
  */
-function MoreActions({ entry, discover, installed, install, hero, tv, onSignIn, onHidden }: { entry: Entry; discover: boolean; installed?: string; install?: Install; hero?: boolean; tv?: boolean; onSignIn: () => void; onHidden?: () => void }) {
+function MoreActions({ entry, discover, installed, install, onSignIn, onHidden }: { entry: Entry; discover: boolean; installed?: string; install?: Install; onSignIn: () => void; onHidden?: () => void }) {
   const { settings, setSettings } = useLauncher();
   const spot = useRef<HTMLSpanElement>(null);
   // The menu's button: just before the spot, which holds nothing.
   const report = useReportProblem({ entry, installed, onSignIn, focusBack: () => spot.current?.previousElementSibling as HTMLElement | null });
   const share = useShareSetup({ entry, install, onSignIn, focusBack: () => spot.current?.previousElementSibling as HTMLElement | null });
   const hidden = settings.browseHidden?.some((h) => h.id === entry.id);
-  const moreSurface = hero
-    ? "border border-white/22 bg-[rgb(12_17_25/0.66)] text-[#f3f7fb] backdrop-blur-[8px] hover:border-white/34 hover:bg-[rgb(20_28_40/0.84)] hover:text-white focus-visible:border-white/34 focus-visible:bg-[rgb(20_28_40/0.84)] focus-visible:text-white"
-    : "border border-line-strong bg-[color-mix(in_srgb,var(--panel)_82%,transparent)] text-text-2 backdrop-blur-[6px] hover:border-line-strong hover:bg-[var(--button-hover)] hover:text-strong focus-visible:border-line-strong focus-visible:bg-[var(--button-hover)] focus-visible:text-strong";
+  const moreSurface =
+    "border border-line-strong bg-[color-mix(in_srgb,var(--panel)_82%,transparent)] text-text-2 backdrop-blur-[6px] hover:border-line-strong hover:bg-[var(--button-hover)] hover:text-strong focus-visible:border-line-strong focus-visible:bg-[var(--button-hover)] focus-visible:text-strong";
   return (
     <>
       <Popover
         label={t({ message: "More", comment: "App page button: a menu of what's seldom wanted (hide from Discover, report a problem)" })}
         icon={<MoreHorizontal size={20} />}
         role="menu"
-        className={`more-actions inline-flex items-center justify-center p-0 transition-[background-color,color,border-color,box-shadow,opacity,transform] duration-150 motion-reduce:transition-none [&_svg]:size-[18px] ${
-          tv ? "min-h-[54px] w-[54px] min-w-[54px] rounded-xl" : "min-h-[44px] w-11 min-w-[44px] rounded-[10px]"
-        } ${moreSurface}`}
+        className={`more-actions inline-flex min-h-[44px] w-11 min-w-[44px] items-center justify-center rounded-[10px] p-0 transition-[background-color,color,border-color,box-shadow,opacity,transform] duration-150 motion-reduce:transition-none [&_svg]:size-[18px] ${moreSurface}`}
         panel="card-menu-panel"
       >
         {(close) => (
@@ -3343,7 +3220,7 @@ const NOTICE_SHOWS = 8000;
  * down the page or in TV mode never saw. One that must be read (something failed) takes the focus until OK; another
  * shows for a moment without taking it from the player, gone sooner with a click.
  */
-function Notice() {
+export function Notice() {
   const { notice, setNotice } = useLauncher();
   useEffect(() => {
     if (!notice || notice.stays || notice.busy !== undefined) return;
@@ -3393,7 +3270,7 @@ function Notice() {
  * The account had no room for a backup: said once, with the two ways to make some. The backup is on this computer
  * either way, and is sent by itself once there's room.
  */
-function SavesFullPrompt({ onFreeUp }: { onFreeUp: () => void }) {
+export function SavesFullPrompt({ onFreeUp }: { onFreeUp: () => void }) {
   const { savesFull: id, closeSavesFull: close, catalog, installs, cloudCatchUp, setNotice, config } = useLauncher();
   const android = config.os === "android";
   const account = useAccount();
@@ -3488,7 +3365,8 @@ function SavesFullPrompt({ onFreeUp }: { onFreeUp: () => void }) {
   );
 }
 
-function SavesConflictPrompt() {
+/** Shown over both modes (tv/TvHost.tsx), as Play waits for it. */
+export function SavesConflictPrompt() {
   const { savesConflict: conflict, catalog, installs, jobs, get, config } = useLauncher();
   const android = config.os === "android";
   if (!conflict) return null;
@@ -3624,7 +3502,7 @@ function SavePlaces({ places }: { places: { template: string; path: string }[] }
 }
 
 /** Restore, for a backup whose saves were in a folder this computer hasn't kept that app's saves in: the player sees the folder and says whether to go ahead. */
-function SavesPlacesPrompt() {
+export function SavesPlacesPrompt() {
   const { savesPlaces: asked, config } = useLauncher();
   const android = config.os === "android";
   if (!asked) return null;
@@ -3654,11 +3532,16 @@ function SavesPlacesPrompt() {
 
 /** Play, for an app with more than one of its programs picked (its menu's Play with): which one starts. */
 function ProgramPrompt() {
-  const { choosingProgram: id, chooseProgram, installs, catalog, play } = useLauncher();
-  const install = id ? installs[id] : undefined;
-  const programs = install?.launch?.programs ?? [];
-  if (!id || !programs.length) return null;
+  const { choosingProgram: choice, chooseProgram, installs, catalog, play, setLaunch } = useLauncher();
+  if (!choice?.programs.length) return null;
+  const { id, programs, remember } = choice;
   const close = () => chooseProgram(null);
+  const start = (program: string) => {
+    close();
+    // Its program from now on: the app's folder didn't say which, so Play asked once.
+    if (remember && installs[id]) setLaunch(id, { ...installs[id].launch, executable: program });
+    void play(id, program);
+  };
   const name = catalog[id]?.projectName;
   return (
     <Dialog label={name ? t`Play ${name}` : t({ message: "Play", comment: "Button that starts an app" })} onClose={close}>
@@ -3672,7 +3555,7 @@ function ProgramPrompt() {
               key={p}
               className="inline-flex min-h-9 flex-col items-start justify-start gap-px rounded-lg bg-field px-3.5 py-2.5 text-left text-[13px] font-semibold hover:bg-field-hover hover:text-strong"
               autoFocus={i === 0}
-              onClick={() => (close(), void play(id, p))}
+              onClick={() => start(p)}
             >
               <strong>{fileName(p)}</strong>
               {p !== fileName(p) && <span className="muted text-xs text-muted [overflow-wrap:anywhere]">{p}</span>}
@@ -3680,7 +3563,11 @@ function ProgramPrompt() {
           ))}
         </div>
         <p className="muted small text-xs text-muted">
-          <Trans>The programs Play offers are under Play with in the app&apos;s menu.</Trans>
+          {remember ? (
+            <Trans>Its folder has more than one program, and the catalog doesn&apos;t say which starts it here. Play remembers the one you pick: change it in Launch options.</Trans>
+          ) : (
+            <Trans>The programs Play offers are under Play with in the app&apos;s menu.</Trans>
+          )}
         </p>
       </div>
     </Dialog>
@@ -3851,10 +3738,13 @@ function RenamePrompt() {
   const [name, setName] = useState("");
   const original = naming ? catalog[naming]?.projectName : undefined;
   const now = item?.overrides?.name ?? original ?? "";
-  useEffect(() => {
-    // Its name now fills the field as it opens, selected to type over.
+  // Its name now fills the field as it opens, selected to type over: before the field first shows, not a render
+  // after, when typing straight away would land after it.
+  const [opened, setOpened] = useState<string | null>(null);
+  if (opened !== naming) {
+    setOpened(naming);
     setName(now);
-  }, [naming]); // eslint-disable-line react-hooks/exhaustive-deps
+  }
   if (!naming || !item) return null;
   const app = now;
   const close = () => askName(null);
@@ -3909,7 +3799,7 @@ function MovingBar({ moving }: { moving: AppMove }) {
  * Where an app goes, from its menu's Install to… or Move to…: one of the apps folders, or a folder the player
  * chooses. Moving is the apps folder's safe move, for this one app, and its bar shows here and on the app's page.
  */
-function PlaceAppPrompt() {
+export function PlaceAppPrompt() {
   const { placing: asked, askPlace, installs, catalog, config, appsFolders, appMoves, get, moveApp, setNotice } = useLauncher();
   const placing = asked?.entry;
   const [to, setTo] = useState<string | null>(null);
@@ -4205,7 +4095,7 @@ function ChooseFileDialog({ choice }: { choice: Choice }) {
  * Quiver has no checksum for. Waiting is the easy choice (Cancel, when nothing says it's verified by itself): it's
  * first, and where a controller starts.
  */
-function UnverifiedPrompt() {
+export function UnverifiedPrompt() {
   const { asking, choice } = useLauncher();
   // After a file choice already open for another app (Update all), not on top of it.
   if (!asking || choice) return null;
@@ -4326,7 +4216,7 @@ function UnverifiedPromptDialog({ asking }: { asking: NonNullable<ReturnType<typ
  * updates through it, or a Windows Installer package. Asked once for apps installed or updated together, naming them
  * all (`SetupBatch`). Running it is the default, as the player just asked for the install.
  */
-function SetupPrompt() {
+export function SetupPrompt() {
   const { askingSetup, asking, choice } = useLauncher();
   // After a file choice or another question open for an app, not on top of it.
   if (!askingSetup || asking || choice) return null;
@@ -4375,14 +4265,4 @@ function useDebounced<T>(value: T, ms: number) {
     return () => clearTimeout(t);
   }, [value, ms]);
   return current;
-}
-
-/** The time, as a console's home screen shows it. */
-function Clock() {
-  const [now, setNow] = useState(() => new Date());
-  useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 15_000);
-    return () => clearInterval(timer);
-  }, []);
-  return <span className="tv-clock text-lg font-semibold whitespace-nowrap tabular-nums max-[600px]:hidden">{now.toLocaleTimeString(i18n.locale, { hour: "numeric", minute: "2-digit" })}</span>;
 }

@@ -412,6 +412,8 @@ export type SavesWarning = SavesLook & { os: "windows" | "linux" | "macos"; sour
 export const native = {
   /** Whether holding these buttons together closes the game being played (unset: Start + Select). */
   closeCombo: (on: boolean, buttons?: string[]) => invoke<void>("close_combo", { on, buttons: buttons ?? null }),
+  /** Linux: whether holding Select makes the right stick a mouse pointer while a game runs. */
+  selectPointer: (on: boolean) => invoke<void>("select_pointer", { on }),
   config: () => invoke<Config>("config"),
   /** The processor, graphics card and memory, for feedback (specs.rs); what can't be read is null. Missing from an older build, which rejects. */
   pcSpecs: () => invoke<PcSpecs>("pc_specs"),
@@ -827,4 +829,25 @@ export type PortSettings = {
   settings: PortSetting[];
   /** Settings files that couldn't be read: their settings aren't shown. */
   unreadable: string[];
+};
+
+/** TV mode's own Rust commands (src-tauri/src/tv), here with the launcher's so every command goes through this file. */
+export const tvNative = {
+  /** Whether the launcher was started with --tv-mode, and QUIVER_TV_DEBUG (an input overlay for testing controllers). */
+  launchArgs: () => invoke<{ tvMode: boolean; debug: boolean }>("tv_launch_args"),
+  /** Brings the window in front with the keyboard; resolves to whether it's focused now. */
+  focus: () => invoke<boolean>("tv_focus"),
+  /** Fullscreen on this monitor (or stay where it is); resolves to the monitor used. */
+  useMonitor: (name: string | null) => invoke<string | null>("tv_use_monitor", { name }),
+  monitors: () => invoke<string[]>("tv_monitors"),
+  /** Asks for the player's ROM and copies it to `dir`/`into`/`file`; false when they cancelled (tv/programs/RomDialog.tsx). */
+  placeRom: (dir: string, into: string, file: string) => invoke<boolean>("tv_place_rom", { dir, into, file }),
+  /** Opens a game's README. */
+  openReadme: (path: string) => invoke<void>("tv_open_readme", { path }),
+  /** The programs in a game's folder (relative paths), and the relative path of the first one matching `hints` (tv/programs/programs.ts). `unsure`: multiple top-level non-helper programs exist. */
+  programs: (folder: string, dir: string | undefined, hints: string[], setupFile?: string, wine?: boolean) =>
+    invoke<{ matched: string | null; choices: string[]; unsure: boolean }>("tv_programs", { folder, dir, hints, setupFile, wine }),
+  /** Fires when a launched game starts (`app-started`) or stops without recorded playtime (`app-stopped`). */
+  onAppStarted: (handler: (id: string) => void) => listen<string>("app-started", (e) => handler(e.payload)),
+  onAppStopped: (handler: (id: string) => void) => listen<string>("app-stopped", (e) => handler(e.payload)),
 };

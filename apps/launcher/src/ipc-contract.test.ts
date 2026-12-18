@@ -58,7 +58,8 @@ interface RustCommandSpec {
 function parseRustCommandParams(dir: string): Map<string, RustCommandSpec> {
   const specs = new Map<string, RustCommandSpec>();
   const re = /#\[tauri::command(?:\(([^)]*)\))?\][\s\S]*?(?:pub(?:\([^)]*\))?\s+)?(?:async\s+)?fn\s+([a-z0-9_]+)\s*(?:<[^>]*>)?\s*\(/g;
-  for (const file of readdirSync(dir).filter((f) => f.endsWith(".rs"))) {
+  // Subfolders too: TV mode's commands are in src/tv.
+  for (const file of readdirSync(dir, { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".rs"))) {
     const text = readFileSync(resolve(dir, file), "utf8");
     let m: RegExpExecArray | null;
     while ((m = re.exec(text))) {

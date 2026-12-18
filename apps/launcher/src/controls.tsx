@@ -23,7 +23,7 @@ export const CLOSE_COMBOS = [
 ];
 
 export function ControlSettings() {
-  const { settings, setSettings } = useLauncher();
+  const { settings, setSettings, config } = useLauncher();
   const { view, set } = useLibraryView();
   const pads = usePads();
   // A controller's buttons as the one used last labels them (✕ ○ on a PlayStation pad).
@@ -129,6 +129,15 @@ export function ControlSettings() {
           ))}
         </select>
       </Field>
+      {config.os === "linux" && (
+        <label className="toggle flex items-center gap-2">
+          <input type="checkbox" checked={Boolean(settings.selectPointer)} onChange={(e) => setSettings({ ...settings, selectPointer: e.target.checked || undefined })} />
+          <OptionText
+            name={<Trans comment="Setting in Settings → Controllers → Controller, Linux only">Mouse pointer with Select</Trans>}
+            description={<Trans>While a game runs, hold Select for a mouse pointer: the right stick moves it, RT clicks, LT right-clicks, the left stick scrolls</Trans>}
+          />
+        </label>
+      )}
     </>
   );
 }

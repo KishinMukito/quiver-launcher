@@ -2,7 +2,7 @@
  * Perf-critical & browser-primitive stylesheet for Quiver Launcher.
  * Component/layout styles live as Tailwind CSS v4 utilities in their TSX/TS files.
  * What stays here: scrollbars, range thumbs, @keyframes, @container / scroll-state rules,
- * spatial focus halo, dynamic CSS-variable library grid/tile/row cascades, and .tv-mode overrides.
+ * spatial focus halo, and dynamic CSS-variable library grid/tile/row cascades.
  */
 
 /* Window & shell scroll primitives */
@@ -704,38 +704,39 @@ span.tile-mark[data-copy="failed"] { background: #ff6b6b; }
 @keyframes look-wave { to { transform: translateX(-50%); } }
 @keyframes look-drift { to { transform: translate(12%, 8%) scale(1.15); } }
 
-/* TV mode global cascade overrides */
-.tv-mode .entry-card.box .card-cover, .tv-mode .entry-card.box :is(.card-action, .cover-strip, .cover-platforms), .tv-mode .layout-grid .library-tile, .tv-mode .layout-grid .library-tile .card-cover { transition: none; }
-:where(:root:not([data-navigating])) .tv-mode .entry-card.box:hover .card-cover, .tv-mode .entry-card.box:focus-within .card-cover { transform: none; border-color: var(--ql-card-line); box-shadow: 0 10px 24px var(--ql-card-shadow); }
-:where(:root:not([data-navigating])) .tv-mode .entry-card.box:hover .card-action, .tv-mode .entry-card.box:focus-within .card-action { transform: none; }
-:where(:root:not([data-navigating], [data-hover-off])) .tv-mode .layout-grid .library-tile:hover, .tv-mode .layout-grid .library-tile:is(:focus-within, [data-focus]) { transform: none; }
-:where(:root:not([data-navigating], [data-hover-off])) .tv-mode .layout-grid .library-tile:hover .card-cover, .tv-mode .layout-grid .library-tile[data-focus] .card-cover { border-color: var(--ql-card-line); box-shadow: 0 10px 24px var(--ql-card-shadow); }
-.tv-mode .library-tile:not([data-withdrawn]) .card-cover::after { display: none; }
-.shell.tv-mode > .topbar { border-top-color: transparent; background: linear-gradient(color-mix(in srgb, var(--bg) 75%, transparent), transparent); }
-.shell.tv-mode > main:not(.app-main) { padding-top: 8px; }
-body:has(.tv-mode) .account-menu-name { display: block; }
-.tv-mode .library-bar { margin-bottom: 22px; }
-.tv-mode .page-tools { gap: 12px; }
-.tv-mode .page-tools > * { height: 46px; }
-.tv-mode :is(.library-search, .browse-search) { gap: 10px; height: 46px; padding: 0 14px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--field); }
-.tv-mode :is(.library-search, .browse-search):focus-within { border-color: var(--accent); }
-.tv-mode :is(.library-search, .browse-search) > svg { width: 18px; height: 18px; }
-.tv-mode :is(.library-search, .browse-search) input { font-size: 16px; }
-.tv-mode :is(.library-search, .browse-search) .search-clear { width: 30px; height: 30px; }
-.tv-mode .page-tools .quiet-select select { padding: 0 38px 0 16px; border: 1px solid var(--line-strong); border-radius: 12px; background: var(--field); color: var(--strong); font-size: 14px; font-weight: 600; }
-.tv-mode .page-tools .quiet-select select:is(:hover, :focus-visible) { background: var(--field-hover); }
-.tv-mode .page-tools .quiet-select select:disabled { background: transparent; color: var(--muted); }
-.tv-mode .page-tools .quiet-select > svg { right: 14px; }
-@media (min-width: 601px) {
-  .tv-mode .page-tools .quiet-select > svg.quiet-select-icon { left: 14px; right: auto; }
-  .tv-mode .page-tools .quiet-select:has(> .quiet-select-icon) select { padding-left: 40px; }
+/* TV mode primitives: inert desktop pause, --u Tailwind scale + dark token scope, hold ring, cursor hide, reduced motion, keyframes */
+.tv-desktop[inert] > * { content-visibility: hidden; }
+.tv-root {
+  --bg: #090f17; --panel: #131922; --card: #141a23; --raised: #161d27; --field: #1a222d; --field-hover: #212b38;
+  --line: rgb(255 255 255 / 0.08); --line-strong: rgb(255 255 255 / 0.14); --fg: #e8eaee; --strong: #f8fafc; --text-2: #cbd5e1; --muted: #8b97a8;
+  --accent: #38bdf8; --accent-soft: #38bdf833; --on-accent: #04121b; --green: #8ac3a2; --danger: #e38c87;
+  --tv-glow: #38bdf870; --tv-ease: cubic-bezier(0.2, 0.8, 0.2, 1); color-scheme: dark;
+  --spacing: calc(var(--u) * 4); --radius-sm: calc(var(--u) * 4); --radius-md: calc(var(--u) * 6); --radius-lg: calc(var(--u) * 8); --radius-xl: calc(var(--u) * 12); --radius-2xl: calc(var(--u) * 14);
+  --text-xs: calc(var(--u) * 12); --text-sm: calc(var(--u) * 14); --text-base: calc(var(--u) * 16); --text-lg: calc(var(--u) * 18); --text-xl: calc(var(--u) * 20); --text-2xl: calc(var(--u) * 24); --text-3xl: calc(var(--u) * 30); --text-4xl: calc(var(--u) * 36); --text-5xl: calc(var(--u) * 44);
 }
-.tv-mode .page-tools .tool { padding: 0 18px; border-color: var(--line-strong); border-radius: 12px; background: var(--field); color: var(--strong); font-size: 14px; font-weight: 600; }
-.tv-mode .page-tools .tool:is(:hover, [aria-expanded="true"]) { background: var(--field-hover); }
-.tv-mode .page-tools .tool.on { background: var(--accent-soft); border-color: var(--accent); }
-.tv-mode .page-tools .tool.icon-only { width: 46px; padding: 0; }
-.tv-mode .library-bar .playlists .menu-button, .tv-mode .library-show .menu-button { width: 46px; height: 46px; }
-.tv-mode .library-show .menu-button { border: 1px solid var(--line-strong); border-radius: 12px; background: var(--field); color: var(--strong); }
-.tv-mode .library-show .menu-button:is(:hover, [aria-expanded="true"]) { background: var(--field-hover); }
-.tv-mode .tick-bar .tick-done { height: 44px; font-size: 14px; }
-.app-page[data-tv] { --backdrop-art: 0.8; }
+.tv-picker-layer[data-ring] :focus { outline: 2px solid var(--accent); outline-offset: 3px; }
+.tv-asking .tv-hints { visibility: hidden; }
+.tv-root:not(.tv-pointer), .tv-root:not(.tv-pointer) button { cursor: none !important; }
+.tv-tile.focused .tv-tile-inner::after { content: ""; position: absolute; inset: 0; background: linear-gradient(110deg, transparent 30%, #ffffff3a 48%, #ffffff10 54%, transparent 70%); transform: translateX(-120%); animation: tv-sheen 750ms var(--tv-ease) 60ms forwards; pointer-events: none; }
+.tv-glyph.holding::after { content: ""; position: absolute; inset: calc(var(--u) * -3); border-radius: 50%; background: conic-gradient(var(--accent) var(--tv-p), #ffffff26 0); -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - var(--u) * 3), #000 calc(100% - var(--u) * 3)); mask: radial-gradient(farthest-side, transparent calc(100% - var(--u) * 3), #000 calc(100% - var(--u) * 3)); animation: tv-ring var(--hold) linear forwards; }
+.tv-in-game *, .tv-in-game *::before, .tv-in-game *::after { animation-play-state: paused !important; }
+.tv-reduce-motion *, .tv-reduce-motion *::before, .tv-reduce-motion *::after { transition: none !important; animation: none !important; }
+.tv-reduce-motion .tv-tile.focused { transform: none !important; }
+.tv-reduce-motion .tv-glyph.holding::after { animation: tv-ring var(--hold) linear forwards !important; }
+@media (prefers-reduced-motion: reduce) {
+  .tv-root *, .tv-root *::before, .tv-root *::after, .tv-toast { transition: none !important; animation: none !important; }
+  .tv-root .tv-tile.focused { transform: none !important; }
+  .tv-root .tv-glyph.holding::after { animation: tv-ring var(--hold) linear forwards !important; }
+}
+@keyframes tv-slide { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+@keyframes tv-ring { to { --tv-p: 100%; } }
+@keyframes tv-sheen { to { transform: translateX(120%); } }
+@keyframes tv-pop { from { opacity: 0; transform: scale(0.96) translateY(calc(var(--u) * 8)); } }
+@keyframes tv-blink { to { visibility: hidden; } }
+@keyframes tv-fade { from { opacity: 0; } }
+@keyframes tv-rise { from { opacity: 0; transform: translateY(calc(var(--u) * 10)); } }
+@keyframes tv-page-in { from { opacity: 0; transform: translateX(calc(var(--u) * 28)); } }
+@keyframes tv-page-in-left { from { opacity: 0; transform: translateX(calc(var(--u) * -28)); } }
+@keyframes tv-chip-pop { 0% { transform: scale(1.35); box-shadow: 0 0 calc(var(--u) * 34) var(--accent); } 100% { transform: scale(1); } }
+@keyframes tv-flash { 0% { opacity: 0; transform: translate(-50%, -50%) scale(0.8); } 14% { opacity: 1; transform: translate(-50%, -50%) scale(1.06); } 28% { transform: translate(-50%, -50%) scale(1); } 70% { opacity: 1; } 100% { opacity: 0; } }
+@keyframes tv-toast-in { from { opacity: 0; transform: translateY(16px); } }

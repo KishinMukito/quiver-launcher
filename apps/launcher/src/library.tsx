@@ -9,14 +9,14 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type DragEvent as ReactDragEvent, type KeyboardEvent as KeyEvent, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ListVideo, Folder, Pin, CalendarPlus, RefreshCw, ArrowDownAZ, Gamepad2, Star, History, ArrowUpDown, Filter, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, ChevronDown, ChevronsDownUp, ChevronsUpDown, Clock, CloudDownload, Compass, Eye, EyeOff, HardDrive, Library, List, ListPlus, MoreHorizontal, PanelLeft, PanelTop, Play, Plus, Search, SlidersHorizontal, X } from "lucide-react";
+import { ListVideo, Folder, Pin, CalendarPlus, CalendarArrowUp, CalendarArrowDown, PackageCheck, Timer, RefreshCw, ArrowDownAZ, Gamepad2, Star, History, ArrowUpDown, Filter, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Check, ChevronDown, ChevronsDownUp, ChevronsUpDown, Clock, CloudDownload, Compass, Eye, EyeOff, HardDrive, Library, List, ListPlus, MoreHorizontal, PanelLeft, PanelTop, Play, Plus, Search, SlidersHorizontal, X } from "lucide-react";
 import { msg, plural, t } from "@lingui/core/macro";
 import { Plural, Trans } from "@lingui/react/macro";
 import type { MessageDescriptor } from "@lingui/core";
 import { i18n } from "@quiverlauncher/i18n";
 import { listSlug, listUrl, type Entry, type SharedList } from "@quiverlauncher/api";
 import { Artwork, OS_NAMES, PlatformIcons, SourcedImage, heroSources, tagLabel } from "@quiverlauncher/ui";
-import { hasUpdate, tvModeOn, updateFor, updatesWithSetup, useLauncher, type LibraryItem } from "./store";
+import { hasUpdate, updateFor, updatesWithSetup, useLauncher, type LibraryItem } from "./store";
 import { leftOutOfUpdateAll, updateAllLabel } from "./downloads";
 import { haloMoved, pageArea, readyFocus } from "./spatial";
 import { usePads } from "./pad-hints";
@@ -28,7 +28,8 @@ import { hasFilters, inCollection, matches, movedKey, newKey, type AppFacts, typ
 import { isLocal, isOwn } from "./custom";
 import { withPictures, type Pictures } from "./custom-art";
 import { forLayout } from "./layout-settings";
-import { LIBRARY_SORTS, SORT_TIPS, compareApps, isLibrarySort, type LibrarySort } from "./sort";
+import { LIBRARY_SORTS, SORT_TIPS, byRelease, compareApps, isLibrarySort, type LibrarySort } from "./sort";
+import { useGameYears } from "./game-years";
 import { keepsTab, libraryGridClass, libraryGridStyle, keptFilters, type LibraryFilters } from "./view";
 import { track } from "./telemetry";
 import { native } from "./native";
@@ -118,7 +119,7 @@ export function LibraryPage({
   /** An app's page, beside the sidebar in the Sidebar layout. */
   page?: (entry: Entry) => ReactNode;
 }) {
-  const { client, config, library: all, catalog, installs, jobs, get, add, settings, setSettings, collections, saveCollection, reorderCollections, consoles, consoleNames, cache } = useLauncher();
+  const { client, library: all, catalog, installs, jobs, get, add, settings, setSettings, collections, saveCollection, reorderCollections, consoles, consoleNames, cache } = useLauncher();
   const { view, groupBy, set: setView } = useLibraryView();
   // The cards' size, on the page (showCardScale), where View options' slider changes it as it moves. Up here, before
   // the sidebar's page returns early, so it's the same hooks either way.
@@ -138,8 +139,6 @@ export function LibraryPage({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
-  // TV mode's look: the cards as TV mode's own screen has them, and fewer stops on the way to them.
-  const tv = tvModeOn(settings, config);
   // The cards' Get or Play and opening, the same functions every render, so a card is drawn again only as its app changes.
   const latest = useRef({ action, onOpen });
   latest.current = { action, onOpen };
@@ -177,7 +176,7 @@ export function LibraryPage({
   const fits = useSidebarFits();
   const sidebar = view.layout === "sidebar" && fits && Boolean(page);
   // The grid's tabs and playlists down a panel on its left, where it fits; along the top where it doesn't, or in TV mode.
-  const panel = !sidebar && view.layout !== "row" && view.playlists === "side" && fits && !tv;
+  const panel = !sidebar && view.layout !== "row" && view.playlists === "side" && fits;
   // Playlists shown nowhere (View options' Playlists: None): no tabs, panel or way to add one, and a playlist open goes back to All.
   const noPlaylists = view.playlists === "none";
   // A right-click on the tabs, or the panel: a way to move them to the other place.
@@ -378,7 +377,7 @@ export function LibraryPage({
   // A controller there as the library comes, or TV mode: ready to play.
   const pads = usePads();
   useEffect(() => {
-    if ((pads.length && !settings.padOff) || tv) readyFocus();
+    if (pads.length && !settings.padOff) readyFocus();
   });
   const [editing, setEditing] = useState<Collection | null>(null);
   const [sharing, setSharing] = useState<Collection | null>(null);
@@ -448,37 +447,35 @@ export function LibraryPage({
       const items = ([...el.children] as HTMLElement[]).filter((item) => !item.matches(".library-show"));
       return items.length ? items[items.length - 1].offsetLeft + items[items.length - 1].offsetWidth - items[0].offsetLeft : 0;
     };
-    // TV mode's tabs are larger (app.css), so each is measured for the look it's in, with the gap between them.
-    const big = Boolean(bar.current.closest(".tv-mode"));
-    const [look, gap] = [big ? "tv:" : "", big ? 10 : 6];
-    for (const el of row?.querySelectorAll<HTMLElement>(".playlist-tab") ?? []) tabWidths.current.set(look + el.dataset.tab!, el.offsetWidth);
+    const gap = 6;
+    for (const el of row?.querySelectorAll<HTMLElement>(".playlist-tab") ?? []) tabWidths.current.set(el.dataset.tab!, el.offsetWidth);
     const room = bar.current.clientWidth;
     // The row less the tools, the gap between them (.library-bar's), and Add a playlist after the tabs. The search
     // has a row of its own.
     // The tabs have their row to themselves (the tools are on the search's, app.css), less Add a playlist after them.
     // On the search's row (app.css): in the middle, the room at the search's left; at the left, between the search
     // (and Sort) and the tools. Less Add a playlist after them.
-    const add = big ? 58 : 40;
+    const add = 40;
     const searchLeft = bar.current.classList.contains("search-left");
     const simpleBar = bar.current.classList.contains("simple-bar");
     const searchWidth = Math.min(720, Math.max(210, room * 0.5 - 120));
     const sortWidth = bar.current.querySelector<HTMLElement>(".search-sort")?.offsetWidth ?? 0;
     const middleWidth = searchWidth + (sortWidth ? sortWidth + 10 : 0);
-    const left = big || simpleBar
+    const left = simpleBar
       ? room - add
       : searchLeft
         ? room - Math.min(360, searchWidth) - sortWidth - across(tools) - 3 * 20 - add
         : (room - middleWidth - 32) / 2 - add;
     // A tab and the gap after it (.playlists'); one not yet seen, about a playlist's ("All" is much shorter).
-    const widths = tabKeys.current.map((key) => (tabWidths.current.get(look + key) ?? (key === "all" ? (big ? 80 : 54) : big ? 180 : 140)) + gap);
+    const widths = tabKeys.current.map((key) => (tabWidths.current.get(key) ?? (key === "all" ? 54 : 140)) + gap);
     // More is as wide as what it names: the open playlist, with its menu beside it, when that's among its tabs; else
     // "More…". Each is measured while it shows and kept, as the tabs' are. Going by the More on the screen alone had a
     // More that named a long playlist fold the tabs away (not even All fitted beside it), then, with no More left to
     // measure, a guess at its width bring them back, over and over until React stopped the launcher (issue 701).
     const more = row?.querySelector<HTMLElement>(".more-tabs");
     const named = more?.querySelector("select")?.value;
-    if (more && named !== undefined) moreWidths.current.set(look + named, more.offsetWidth);
-    const moreWidth = (name: string) => moreWidths.current.get(look + name) ?? (big ? 140 : 110);
+    if (more && named !== undefined) moreWidths.current.set(named, more.offsetWidth);
+    const moreWidth = (name: string) => moreWidths.current.get(name) ?? 110;
     // As many as fit with a More that wide beside them.
     const fitBeside = (moreWide: number) => {
       let [used, count] = [moreWide + gap, 0];
@@ -494,7 +491,7 @@ export function LibraryPage({
     }
     // For the same room and the same tabs, only ever fewer: whatever a width measured meanwhile says, this settles
     // rather than going back and forth between two answers, each drawn before the screen is.
-    const at = [room, Math.round(left), look, openTab.current, tabKeys.current.join("\n"), widths.join(" ")].join("|");
+    const at = [room, Math.round(left), openTab.current, tabKeys.current.join("\n"), widths.join(" ")].join("|");
     if (fitted.current.at === at) fit = Math.min(fit, fitted.current.fit);
     fitted.current = { at, fit };
     setShownTabs(fit);
@@ -522,6 +519,9 @@ export function LibraryPage({
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const hidden = new Set(settings.hidden);
+  // The apps the Hidden tab lists: library apps the catalog has. Not every id ever hidden, as an app removed from the
+  // library since stays hidden (issue 761).
+  const hiddenApps = all.flatMap((i) => (hidden.has(i.id) && catalog[i.id] ? [withOverrides(catalog[i.id], i.overrides)] : []));
   const collection = collections.find((c) => c.key === tab);
   // Playlists put away (Playlists: None), and the tabs with them, while another was open: the library goes back to All.
   useEffect(() => {
@@ -545,7 +545,7 @@ export function LibraryPage({
   const loaded = list && list !== "failed" ? list : undefined;
   // Hidden apps show on their own tab, or with the filter for them; a followed playlist has them anyway.
   // As Browse's: once some are hidden. Not on the Hidden tab, all hidden already, nor a followed playlist's.
-  const hiddenChoice = tab !== "hidden" && !collection?.follows && (hidden.size > 0 || Boolean(filters.hidden));
+  const hiddenChoice = tab !== "hidden" && !collection?.follows && (hiddenApps.length > 0 || Boolean(filters.hidden));
   const hiddenToo = tab === "hidden" ? "only" : hiddenChoice ? filters.hidden : undefined;
   // The player's own playlists, for whether an app is on one: not on a playlist's tab, whose apps all are.
   const ownPlaylists = collections.filter((c) => !c.follows);
@@ -568,7 +568,17 @@ export function LibraryPage({
     platforms: entry.supportedOS,
     names: [entry.projectName, ...entry.games.map((g) => g.title)],
   });
-  const sortFacts = (e: Entry) => ({ lastPlayed: installs[e.id]?.lastPlayed, installedAt: installs[e.id]?.installedAt, updatedAt: installs[e.id]?.updatedAt, addedAt: inLibrary.get(e.id)?.addedAt, installed: Boolean(installs[e.id]) });
+  // The year each game first came out, looked up while a release date sort is on (game-years.ts).
+  const years = useGameYears(client, all.flatMap((item) => { const slug = catalog[item.id]?.games[0]?.slug; return slug ? [slug] : []; }), byRelease(sort));
+  const sortFacts = (e: Entry) => ({
+    lastPlayed: installs[e.id]?.lastPlayed,
+    installedAt: installs[e.id]?.installedAt,
+    updatedAt: installs[e.id]?.updatedAt,
+    playTime: installs[e.id]?.playTime,
+    year: e.games[0] && years[e.games[0].slug],
+    addedAt: inLibrary.get(e.id)?.addedAt,
+    installed: Boolean(installs[e.id]),
+  });
   // What the tab holds before the search and filters: library apps, or a followed playlist's apps.
   const candidates: { entry: Entry; item?: LibraryItem }[] = collection?.follows
     ? (loaded?.items ?? []).flatMap((i) => {
@@ -720,7 +730,7 @@ export function LibraryPage({
   }
   // Before the empty library's return below: a hook runs on every draw, or none of them.
   // Always the same box, so switching Sticky search bar keeps the bar (and an open View options) mounted; off, the box lays out as if it weren't there.
-  const sticky = view.stickySearch && !tv;
+  const sticky = view.stickySearch;
   // With the top bar Transparent, the stuck bar has no shade: what scrolls under it fades out instead (app.css), up to its bottom.
   const fadeUnder = sticky && (settings.topBarColor ?? "match") === "match";
   useLayoutEffect(() => {
@@ -769,11 +779,12 @@ export function LibraryPage({
   const updateCount = updates.length;
   // Update all leaves out apps whose update opens a setup window, which waits for the player.
   const updateAll = updates.filter((i) => !updatesWithSetup(installs[i.id]));
-  const hiddenCount = hidden.size;
+  // What it shows: a game's ports as one card where they're stacked, which the List layout's rows never are.
+  const hiddenCount = view.byGame && !sidebar ? stacks(hiddenApps, sortFacts).length : hiddenApps.length;
   const tabs: [Tab, string][] = [
     ["all", t({ message: "All", comment: "Library tab: every app in the library" })],
     ...(updates.length || tab === "updates" ? [["updates", t({ message: `Updates (${updateCount})`, comment: "Library tab: apps with an update" })] as [Tab, string]] : []),
-    ...(hidden.size || tab === "hidden" ? [["hidden", t({ message: `Hidden (${hiddenCount})`, comment: "Library tab: apps the player hid" })] as [Tab, string]] : []),
+    ...(hiddenCount || tab === "hidden" ? [["hidden", t({ message: `Hidden (${hiddenCount})`, comment: "Library tab: apps the player hid" })] as [Tab, string]] : []),
     // No playlists where the player chose None (View options' Position): the library's own tabs alone.
     ...(noPlaylists ? [] : collections.map((c): [Tab, string] => [c.key, c.name])),
   ];
@@ -1094,13 +1105,11 @@ export function LibraryPage({
         inLibrary={(id) => inLibrary.has(id)}
         action={cardAction}
         onOpen={cardOpen}
-        tv={tv}
       />
     ) : (
       <LibraryTile
         key={entry.id}
         entry={entry}
-        tv={tv}
         letter={byLetter ? letterFor(entry) : undefined}
         image={view.image}
         size={view.size}
@@ -1173,7 +1182,7 @@ export function LibraryPage({
   // The library under the tabs, or beside the panel.
   const body = (
     <>
-      <PlaylistsTip panel={panel} fits={fits && !tv && !sidebar} onPanel={() => setView({ playlists: "side" })} />
+      <PlaylistsTip panel={panel} fits={fits && !sidebar} onPanel={() => setView({ playlists: "side" })} />
         {banners.length > 0 && view.bannerPlace === "top" && <BannerSlides banners={banners} tall={view.tallBanner} wheelSlides={view.bannerScroll === "slides"} onOpen={onOpen} action={action} onMenu={(x, y) => bannerMenu.current?.(x, y)} />}
         {/* Sticky search bar (View options): the bar and its filters in a box that stays at the top as the library scrolls. */}
         {stickyWrap(
@@ -1182,7 +1191,7 @@ export function LibraryPage({
           {!stacked && !panel && !noPlaylists && (
             <nav
               ref={tabRow}
-              className={`playlists -m-[5px] flex min-w-0 flex-1 flex-nowrap items-center overflow-x-auto p-[5px] [scrollbar-color:transparent_transparent] [scrollbar-width:thin] hover:[scrollbar-color:var(--line-strong)_transparent] ${tv ? "gap-2.5" : "gap-1.5"}`}
+              className="playlists -m-[5px] flex min-w-0 flex-1 flex-nowrap items-center gap-1.5 overflow-x-auto p-[5px] [scrollbar-color:transparent_transparent] [scrollbar-width:thin] hover:[scrollbar-color:var(--line-strong)_transparent]"
               aria-label={t`Playlists`}
               onContextMenu={openPlaceMenu}
               onKeyDown={placeMenuKey}
@@ -1196,7 +1205,7 @@ export function LibraryPage({
                         tab === key
                           ? "active bg-[color-mix(in_srgb,var(--accent)_42%,transparent)] text-strong"
                           : "text-muted hover:bg-[color-mix(in_srgb,var(--strong)_7%,transparent)] hover:text-strong"
-                      } inline-flex items-center rounded-full border border-transparent ${tv ? "h-[46px] px-5 text-sm font-semibold" : "px-[13px] py-1.5 text-[13px]"}`}
+                      } inline-flex items-center rounded-full border border-transparent px-[13px] py-1.5 text-[13px]`}
                       aria-pressed={tab === key}
                       onClick={() => setTab(key)}
                     >
@@ -1218,9 +1227,7 @@ export function LibraryPage({
                         inMore.some(([key]) => key === tab)
                           ? "active border-accent bg-accent-soft text-strong"
                           : "border-line bg-panel text-muted hover:border-line-strong hover:text-strong"
-                      } max-w-[200px] min-w-0 shrink-0 cursor-pointer appearance-none rounded-full border text-[13px] text-ellipsis [field-sizing:content] [font:inherit] [line-height:inherit] ${
-                        tv ? "h-[46px] pr-10 pl-5 text-sm font-semibold" : "py-1.5 pr-[30px] pl-[13px]"
-                      }`}
+                      } max-w-[200px] min-w-0 shrink-0 cursor-pointer appearance-none rounded-full border py-1.5 pr-[30px] pl-[13px] text-[13px] text-ellipsis [field-sizing:content] [font:inherit] [line-height:inherit]`}
                       value={inMore.some(([key]) => key === tab) ? tab : ""}
                       onChange={(e) => e.target.value && setTab(e.target.value)}
                     >
@@ -1231,7 +1238,7 @@ export function LibraryPage({
                         </option>
                       ))}
                     </select>
-                    <ChevronDown size={14} className={`pointer-events-none absolute ${tv ? "right-4" : "right-3"} ${inMore.some(([key]) => key === tab) ? "text-strong" : "text-muted"}`} aria-hidden="true" />
+                    <ChevronDown size={14} className={`pointer-events-none absolute right-3 ${inMore.some(([key]) => key === tab) ? "text-strong" : "text-muted"}`} aria-hidden="true" />
                   </span>
                   {inMore.some(([key]) => key === tab) && collection && playlistMenu}
                 </span>
@@ -1242,14 +1249,10 @@ export function LibraryPage({
           <div className="library-tools page-tools flex flex-wrap items-center justify-end gap-2">
             {/* The tabs, folded: every tab and playlist in one menu, the open playlist's menu and Add a playlist beside it. */}
             {stacked && !panel && !noPlaylists && (
-              <span className={`library-show mr-auto inline-flex min-w-0 items-center ${tv ? "gap-3" : "gap-0.5"}`} onContextMenu={openPlaceMenu}>
+              <span className="library-show mr-auto inline-flex min-w-0 items-center gap-0.5" onContextMenu={openPlaceMenu}>
                 <span className="quiet-select relative inline-flex h-full min-w-0 items-center">
                   <select
-                    className={`h-full max-w-[160px] cursor-pointer appearance-none rounded-lg border font-medium text-ellipsis [field-sizing:content] ${
-                      tv
-                        ? "rounded-xl border-line-strong bg-field pr-[38px] pl-4 text-sm font-semibold text-strong hover:bg-field-hover focus-visible:bg-field-hover"
-                        : "border-line bg-panel pr-7 pl-2.5 text-[13px] text-strong hover:bg-panel focus-visible:bg-panel"
-                    }`}
+                    className="h-full max-w-[160px] cursor-pointer appearance-none rounded-lg border border-line bg-panel pr-7 pl-2.5 text-[13px] font-medium text-ellipsis text-strong [field-sizing:content] hover:bg-panel focus-visible:bg-panel"
                     aria-label={t({ message: "Show", comment: "Picks which library tab or playlist the library shows, where the tabs don't fit" })}
                     value={collection || tabs.some(([key]) => key === tab) ? tab : "all"}
                     onChange={(e) => setTab(e.target.value)}
@@ -1260,7 +1263,7 @@ export function LibraryPage({
                       </option>
                     ))}
                   </select>
-                  <ChevronDown size={14} className={`pointer-events-none absolute text-muted ${tv ? "right-3.5" : "right-[9px]"}`} aria-hidden="true" />
+                  <ChevronDown size={14} className="pointer-events-none absolute right-[9px] text-muted" aria-hidden="true" />
                 </span>
                 {playlistMenu}
                 {addPlaylist}
@@ -1276,9 +1279,7 @@ export function LibraryPage({
                 </>
               }
               role="group"
-              className={`tool icon-only view-options-button inline-flex items-center justify-center gap-0 overflow-hidden rounded-lg border-0 bg-transparent p-0 text-text-2 shadow-none! backdrop-blur-none transition-[background-color,color,box-shadow,backdrop-filter,opacity,visibility] duration-200 hover:bg-black/20 hover:text-white hover:shadow-[inset_0_0_0_1px_rgb(255_255_255/0.12)]! hover:backdrop-blur-[20px] hover:backdrop-saturate-[1.8] focus-visible:bg-black/20 focus-visible:text-white focus-visible:shadow-[inset_0_0_0_1px_rgb(255_255_255/0.12)]! focus-visible:backdrop-blur-[20px] focus-visible:backdrop-saturate-[1.8] aria-expanded:bg-black/20 aria-expanded:text-white aria-expanded:shadow-[inset_0_0_0_1px_rgb(255_255_255/0.12)]! aria-expanded:backdrop-blur-[20px] aria-expanded:backdrop-saturate-[1.8] ${
-                tv ? "size-[46px] min-w-[46px]" : "size-9 min-w-9"
-              }`}
+              className="tool icon-only view-options-button inline-flex size-9 min-w-9 items-center justify-center gap-0 overflow-hidden rounded-lg border-0 bg-transparent p-0 text-text-2 shadow-none! backdrop-blur-none transition-[background-color,color,box-shadow,backdrop-filter,opacity,visibility] duration-200 hover:bg-black/20 hover:text-white hover:shadow-[inset_0_0_0_1px_rgb(255_255_255/0.12)]! hover:backdrop-blur-[20px] hover:backdrop-saturate-[1.8] focus-visible:bg-black/20 focus-visible:text-white focus-visible:shadow-[inset_0_0_0_1px_rgb(255_255_255/0.12)]! focus-visible:backdrop-blur-[20px] focus-visible:backdrop-saturate-[1.8] aria-expanded:bg-black/20 aria-expanded:text-white aria-expanded:shadow-[inset_0_0_0_1px_rgb(255_255_255/0.12)]! aria-expanded:backdrop-blur-[20px] aria-expanded:backdrop-saturate-[1.8]"
               panel="view-panel"
               sheet={t({ message: "Library look", comment: "The library's button, and the window it opens, for how the library looks: as Settings' Library look" })}
               sheetIcon={<SlidersHorizontal size={16} aria-hidden="true" />}
@@ -1289,39 +1290,35 @@ export function LibraryPage({
             >
               {() => <ViewOptions groups={narrow} />}
             </Popover>
-            {!tv && (
-              // Named for a screen reader too: its name is put away until the pointer or the focus is on it (app.css).
-              <button
-                className="primary add-app inline-flex size-9 min-w-9 items-center justify-center gap-0 overflow-hidden rounded-lg border-0 bg-transparent p-0 text-text-2 shadow-none! backdrop-blur-none transition-[background-color,color,box-shadow,backdrop-filter,opacity,visibility] duration-200 hover:bg-black/20 hover:text-white hover:shadow-[inset_0_0_0_1px_rgb(255_255_255/0.12)]! hover:backdrop-blur-[20px] hover:backdrop-saturate-[1.8] focus-visible:bg-black/20 focus-visible:text-white focus-visible:shadow-[inset_0_0_0_1px_rgb(255_255_255/0.12)]! focus-visible:backdrop-blur-[20px] focus-visible:backdrop-saturate-[1.8]"
-                aria-label={t`Add an app`}
-                title={t`Add an app`}
-                onClick={onAdd}
-              >
-                <Plus size={15} className="text-inherit transition-colors duration-200" />{" "}
-                <span className="tool-label hidden">
-                  <Trans>Add an app</Trans>
-                </span>
-              </button>
-            )}
+            {/* Named for a screen reader too: its name is put away until the pointer or the focus is on it (app.css). */}
+            <button
+              className="primary add-app inline-flex size-9 min-w-9 items-center justify-center gap-0 overflow-hidden rounded-lg border-0 bg-transparent p-0 text-text-2 shadow-none! backdrop-blur-none transition-[background-color,color,box-shadow,backdrop-filter,opacity,visibility] duration-200 hover:bg-black/20 hover:text-white hover:shadow-[inset_0_0_0_1px_rgb(255_255_255/0.12)]! hover:backdrop-blur-[20px] hover:backdrop-saturate-[1.8] focus-visible:bg-black/20 focus-visible:text-white focus-visible:shadow-[inset_0_0_0_1px_rgb(255_255_255/0.12)]! focus-visible:backdrop-blur-[20px] focus-visible:backdrop-saturate-[1.8]"
+              aria-label={t`Add an app`}
+              title={t`Add an app`}
+              onClick={onAdd}
+            >
+              <Plus size={15} className="text-inherit transition-colors duration-200" />{" "}
+              <span className="tool-label hidden">
+                <Trans>Add an app</Trans>
+              </span>
+            </button>
           </div>
           {/* The search under the tabs, centred and larger, so it's seen first; the tools on its row, at its right (app.css). */}
           <div className={`search-row flex items-center justify-center gap-2.5${view.searchSize === 0 ? " -mb-1" : view.searchSize === 2 ? " py-1.5" : ""}`}>
             {/* A click on one of its buttons (Groups, Filters…) leaves the focus where it was: the search tinted only while you type in it (app.css). */}
             <label
-              className={`search library-search flex items-center gap-2.5 text-text-2 ${
-                tv
-                  ? "h-[46px] rounded-xl border border-line-strong bg-field px-3.5"
-                  : `${view.searchSize === 0 ? "h-[38px]" : view.searchSize === 2 ? "h-[52px]" : "h-11"} rounded-lg border pr-2.5 pl-[15px] ${
-                      view.searchLook === "clear"
-                        ? "border-transparent bg-transparent transition-[background-color,border-color,box-shadow] duration-200 hover:bg-[color-mix(in_srgb,var(--strong)_6%,transparent)] focus-within:bg-field"
-                        : view.searchLook === "acrylic"
-                          ? "border-transparent bg-[color-mix(in_srgb,var(--field)_45%,transparent)] backdrop-blur-[20px] backdrop-saturate-[1.8] transition-[background-color,border-color,box-shadow] duration-200"
-                          : `border-line transition-colors duration-150 ${
-                              search
-                                ? "bg-[color-mix(in_srgb,var(--accent)_12%,var(--field))] hover:bg-[color-mix(in_srgb,var(--accent)_12%,var(--field))]"
-                                : "bg-field hover:bg-field-hover focus-within:bg-[color-mix(in_srgb,var(--accent)_12%,var(--field))]"
-                            }`
-                    }`
+              className={`search library-search flex items-center gap-2.5 rounded-lg border pr-2.5 pl-[15px] text-text-2 ${
+                view.searchSize === 0 ? "h-[38px]" : view.searchSize === 2 ? "h-[52px]" : "h-11"
+              } ${
+                view.searchLook === "clear"
+                  ? "border-transparent bg-transparent transition-[background-color,border-color,box-shadow] duration-200 hover:bg-[color-mix(in_srgb,var(--strong)_6%,transparent)] focus-within:bg-field"
+                  : view.searchLook === "acrylic"
+                    ? "border-transparent bg-[color-mix(in_srgb,var(--field)_45%,transparent)] backdrop-blur-[20px] backdrop-saturate-[1.8] transition-[background-color,border-color,box-shadow] duration-200"
+                    : `border-line transition-colors duration-150 ${
+                        search
+                          ? "bg-[color-mix(in_srgb,var(--accent)_12%,var(--field))] hover:bg-[color-mix(in_srgb,var(--accent)_12%,var(--field))]"
+                          : "bg-field hover:bg-field-hover focus-within:bg-[color-mix(in_srgb,var(--accent)_12%,var(--field))]"
+                      }`
               } ${
                 view.searchShadow
                   ? 'shadow-[0_4px_14px_-4px_rgb(0_0_0/0.5)]! [[data-theme="light"]_&]:shadow-[0_3px_10px_-4px_rgb(0_0_0/0.16)]!'
@@ -1333,7 +1330,7 @@ export function LibraryPage({
               <Search size={17} className="shrink-0" />
               <input
                 className={`h-full min-w-0 flex-1 border-0 bg-transparent text-fg outline-0 placeholder:text-text-2/80 ${
-                  tv || view.searchSize === 2 ? "text-base" : view.searchSize === 0 ? "text-[13px]" : "text-sm"
+                  view.searchSize === 2 ? "text-base" : view.searchSize === 0 ? "text-[13px]" : "text-sm"
                 }`}
                 aria-label={t`Search your library`}
                 placeholder={t`Search your library`}
@@ -1341,7 +1338,7 @@ export function LibraryPage({
                 onChange={(e) => setSearch(e.target.value)}
               />
               {search && (
-                <button type="button" className={`search-clear grid shrink-0 place-items-center rounded-full text-muted hover:bg-field hover:text-strong focus-visible:bg-field focus-visible:text-strong ${tv ? "size-[30px]" : "size-[26px]"}`} aria-label={t`Clear search`} onClick={() => setSearch("")}>
+                <button type="button" className="search-clear grid size-[26px] shrink-0 place-items-center rounded-full text-muted hover:bg-field hover:text-strong focus-visible:bg-field focus-visible:text-strong" aria-label={t`Clear search`} onClick={() => setSearch("")}>
                   <X size={14} />
                 </button>
               )}
@@ -1382,18 +1379,14 @@ export function LibraryPage({
                   return (
                     <Icon
                       size={15}
-                      className={`quiet-select-icon pointer-events-none absolute left-2.5 z-[1] text-text-2 transition-colors duration-200 group-focus-within/sort:text-white group-hover/sort:text-white max-[600px]:hidden ${tv ? "min-[601px]:left-3.5" : ""}`}
+                      className="quiet-select-icon pointer-events-none absolute left-2.5 z-[1] text-text-2 transition-colors duration-200 group-focus-within/sort:text-white group-hover/sort:text-white max-[600px]:hidden"
                       aria-hidden="true"
                     />
                   );
                 })()}
                 {/* Its tooltip says what the sort chosen does; each line in its list, what that one does (select-picker.ts). */}
                 <select
-                  className={`h-full cursor-pointer appearance-none border-transparent bg-transparent font-medium shadow-none outline-none [field-sizing:content] transition-[background-color,color,box-shadow,backdrop-filter] duration-200 hover:bg-black/20 hover:text-white hover:shadow-[inset_0_0_0_1px_rgb(255_255_255/0.12)] hover:backdrop-blur-[20px] hover:backdrop-saturate-[1.8] focus:border-transparent focus:shadow-none focus:outline-none focus-visible:bg-black/20 focus-visible:text-white focus-visible:shadow-[inset_0_0_0_1px_rgb(255_255_255/0.12)] focus-visible:backdrop-blur-[20px] focus-visible:backdrop-saturate-[1.8] focus-visible:outline-none ${
-                    tv
-                      ? "rounded-xl border border-line-strong bg-field pr-[38px] pl-10 text-sm font-semibold text-strong max-[600px]:pl-2.5"
-                      : "rounded-lg pr-7 pl-8 text-[13px] text-text-2 max-[600px]:pl-2.5"
-                  }`}
+                  className="h-full cursor-pointer appearance-none rounded-lg border-transparent bg-transparent pr-7 pl-8 text-[13px] font-medium text-text-2 shadow-none outline-none [field-sizing:content] transition-[background-color,color,box-shadow,backdrop-filter] duration-200 hover:bg-black/20 hover:text-white hover:shadow-[inset_0_0_0_1px_rgb(255_255_255/0.12)] hover:backdrop-blur-[20px] hover:backdrop-saturate-[1.8] focus:border-transparent focus:shadow-none focus:outline-none focus-visible:bg-black/20 focus-visible:text-white focus-visible:shadow-[inset_0_0_0_1px_rgb(255_255_255/0.12)] focus-visible:backdrop-blur-[20px] focus-visible:backdrop-saturate-[1.8] focus-visible:outline-none max-[600px]:pl-2.5"
                   aria-label={t({ message: "Sort", comment: "Label of the library's sort order" })}
                   data-tip={i18n._(SORT_TIPS[sort])}
                   value={sort}
@@ -1405,7 +1398,7 @@ export function LibraryPage({
                     </option>
                   ))}
                 </select>
-                <ChevronDown size={14} className={`pointer-events-none absolute text-muted ${tv ? "right-3.5" : "right-[9px]"}`} aria-hidden="true" />
+                <ChevronDown size={14} className="pointer-events-none absolute right-[9px] text-muted" aria-hidden="true" />
                 {/* Each sort's icon, for its row in the dropdown's list (select-picker.ts). */}
                 <span hidden data-option-icons="">
                   {LIBRARY_SORTS.map(([value]) => {
@@ -1425,7 +1418,7 @@ export function LibraryPage({
         {(filtersOpen || filtering) && (
           <div
             id="library-filters"
-            className={`filter-bar mb-[30px] grid items-start gap-2 ${tv ? "-mt-2" : "-mt-[18px]"} ${
+            className={`filter-bar -mt-[18px] mb-[30px] grid items-start gap-2 ${
               panel ? "grid-cols-[auto_1fr] max-[760px]:grid-cols-[minmax(0,1fr)]" : "grid-cols-[1fr_auto_1fr] max-[760px]:grid-cols-[minmax(0,1fr)]"
             }`}
             role="group"
@@ -1513,7 +1506,7 @@ export function LibraryPage({
                 }}
               >
                 {/* Its heading folds its apps away, and back; with Group by's icons, one before its name (the same for each, for now). */}
-                <h2 className={`relative [anchor-scope:--fold] ${tv ? "text-[22px] text-strong" : "text-base text-text-2"} ${isBoxed ? (isFolded ? "mb-0" : "mb-1") : "mb-3"}`}>
+                <h2 className={`relative text-base text-text-2 [anchor-scope:--fold] ${isBoxed ? (isFolded ? "mb-0" : "mb-1") : "mb-3"}`}>
                   <button
                     type="button"
                     className={`section-fold items-center gap-2 text-inherit [anchor-name:--fold] [font:inherit] hover:text-strong focus-visible:text-strong ${
@@ -2144,6 +2137,10 @@ const SORT_ICONS: Record<LibrarySort, typeof Clock> = {
   played: Clock,
   added: CalendarPlus,
   updated: RefreshCw,
+  "installed-at": PackageCheck,
+  playtime: Timer,
+  released: CalendarArrowUp,
+  "released-new": CalendarArrowDown,
   name: ArrowDownAZ,
   game: Gamepad2,
   rating: Star,

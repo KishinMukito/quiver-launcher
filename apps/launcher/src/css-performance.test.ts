@@ -152,7 +152,8 @@ describe("the stylesheets", () => {
 
   it("never adds new .css files or grows legacy app.css beyond its Tailwind migration ceiling", () => {
     // New and updated UI must use Tailwind CSS v4 utilities and @quiverlauncher/ui/theme.css tokens.
-    const cssFiles = readdirSync(import.meta.dirname)
+    const cssFiles = readdirSync(import.meta.dirname, { recursive: true, encoding: "utf8" })
+      .map((f) => f.replaceAll("\\", "/"))
       .filter((f) => f.endsWith(".css"))
       .sort();
     expect(cssFiles).toEqual(["app.css", "base.css", "styles.css"]);

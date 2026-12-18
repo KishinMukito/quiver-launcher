@@ -99,6 +99,23 @@ pub struct Failure {
     what: Option<&'static str>,
     /// The last line of its output that says what went wrong.
     line: Option<String>,
+    /// It closed at once saying it needs the player's own copy of the game (tv/romneed.rs): what it needs, for the
+    /// ROM dialog, with `line` saying so.
+    rom: Option<crate::tv::romneed::RomNeed>,
+}
+
+impl Failure {
+    /// The same failure, with what it needs when it closed at once saying it needs the player's own copy of the game;
+    /// `dir` is the folder it ran in.
+    pub fn with_rom(mut self, log: &GameLog, dir: &Path, app_root: Option<&Path>) -> Failure {
+        let Some(path) = log.path.as_deref().filter(|_| self.kind == "early") else { return self };
+        let cleaned = tail(path, TAIL).lines().map(plain).collect::<Vec<_>>().join("\n");
+        if let Some(need) = crate::tv::romneed::from_output_with_root(&cleaned, dir, app_root) {
+            self.line = Some(crate::tv::romneed::message(&need, Some(path)));
+            self.rom = Some(need);
+        }
+        self
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -121,7 +138,7 @@ pub fn failure(ended: &crate::session::Ended, id: Option<String>, folder: &str, 
         Problem::ClosedEarly(code) => ("early", Some(code), None),
         Problem::Crashed(what, code) => ("crashed", code, Some(what)),
     };
-    Some(Failure { id, folder: folder.to_string(), kind, code, what, line })
+    Some(Failure { id, folder: folder.to_string(), kind, code, what, line, rom: None })
 }
 
 /// A game that closed with an exit code its own setup file explains (port_setup.rs): its message, shown as the
@@ -140,7 +157,7 @@ pub fn explained(
     Some(match said(code)? {
         crate::port_setup::Exit::Ok => None,
         crate::port_setup::Exit::Message(text) => {
-            Some(Failure { id, folder: folder.to_string(), kind: "message", code: Some(code), what: None, line: Some(text) })
+            Some(Failure { id, folder: folder.to_string(), kind: "message", code: Some(code), what: None, line: Some(text), rom: None })
         }
     })
 }
@@ -265,6 +282,7 @@ fn plain(line: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(unix)]
     use crate::session::Ended;
 
     #[test]
@@ -324,7 +342,8 @@ mod tests {
                 kind: "early",
                 code: Some(2),
                 what: None,
-                line: Some("usage: port ROM".into())
+                line: Some("usage: port ROM".into()),
+                rom: None
             })
         );
         assert_eq!(failure(&ended(true), None, "Test Port", &log), None);
@@ -352,7 +371,8 @@ mod tests {
                 kind: "message",
                 code: Some(3),
                 what: None,
-                line: Some("Put your ROM in the game's folder.".into())
+                line: Some("Put your ROM in the game's folder.".into()),
+                rom: None
             }))
         );
         assert_eq!(explained(&ended(4, false), None, "Port", said), Some(None));

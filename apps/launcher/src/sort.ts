@@ -1,7 +1,7 @@
 /**
- * How the library can be sorted: recently played, added or updated (or Recent, whichever was latest), by name or by
- * the game an app plays, best rated first, or installed apps first. Names sort without
- * a leading "The", "A" or "An", as in Quiver Launcher 3.
+ * How the library can be sorted: recently played, added, updated or installed (or Recent, whichever was latest), most
+ * played, by name or by the game an app plays, by when that game first came out, best rated first, or installed apps
+ * first. Names sort without a leading "The", "A" or "An", as in Quiver Launcher 3.
  */
 import { msg } from "@lingui/core/macro";
 import type { MessageDescriptor } from "@lingui/core";
@@ -9,7 +9,19 @@ import { i18n } from "@quiverlauncher/i18n";
 import type { Entry } from "@quiverlauncher/api";
 import { goodReports } from "./catalog";
 
-export type LibrarySort = "recent" | "played" | "added" | "updated" | "name" | "game" | "rating" | "installed";
+export type LibrarySort =
+  | "recent"
+  | "played"
+  | "added"
+  | "updated"
+  | "installed-at"
+  | "playtime"
+  | "name"
+  | "game"
+  | "released"
+  | "released-new"
+  | "rating"
+  | "installed";
 
 // Put in the language when shown (i18n._), not here, where the module loads before any is picked.
 export const LIBRARY_SORTS: [LibrarySort, MessageDescriptor][] = [
@@ -19,6 +31,10 @@ export const LIBRARY_SORTS: [LibrarySort, MessageDescriptor][] = [
   ["updated", msg`Recently updated`],
   ["name", msg({ message: "App name", comment: "Library sort: by the app's name" })],
   ["game", msg({ message: "Game name", comment: "Library sort: by the game an app plays" })],
+  ["installed-at", msg({ message: "Recently installed", comment: "Library sort: the app installed last first" })],
+  ["playtime", msg({ message: "Most played", comment: "Library sort: the app played longest, all told, first" })],
+  ["released", msg({ message: "Release date, oldest first", comment: "Library sort: by the year the game an app plays first came out (not the app's own release)" })],
+  ["released-new", msg({ message: "Release date, newest first", comment: "Library sort: by the year the game an app plays first came out (not the app's own release)" })],
   ["rating", msg`Top rated`],
   ["installed", msg`Installed first`],
 ];
@@ -31,6 +47,10 @@ export const SORT_TIPS: Record<LibrarySort, MessageDescriptor> = {
   updated: msg({ message: "The apps with the newest release first.", comment: "Tooltip on the library's Recently updated sort" }),
   name: msg({ message: "By the app's name, A to Z.", comment: "Tooltip on the library's App name sort" }),
   game: msg({ message: "By the name of the game each app plays, A to Z.", comment: "Tooltip on the library's Game name sort" }),
+  "installed-at": msg({ message: "The apps installed on this computer most lately first.", comment: "Tooltip on the library's Recently installed sort" }),
+  playtime: msg({ message: "The apps you've played longest, all told, first.", comment: "Tooltip on the library's Most played sort" }),
+  released: msg({ message: "By the year the game each app plays first came out, oldest first. Games with no year known go last.", comment: "Tooltip on the library's Release date, oldest first sort" }),
+  "released-new": msg({ message: "By the year the game each app plays first came out, newest first. Games with no year known go last.", comment: "Tooltip on the library's Release date, newest first sort" }),
   rating: msg({ message: "The apps players rate best first.", comment: "Tooltip on the library's Top rated sort" }),
   installed: msg({ message: "The apps installed on this computer first.", comment: "Tooltip on the library's Installed first sort" }),
 };
@@ -42,8 +62,14 @@ export const sortTitle = (title: string) => title.trim().replace(/^(the|an?)\s+(
 
 const byTitle = (a: string, b: string) => sortTitle(a).localeCompare(sortTitle(b), i18n.locale, { sensitivity: "base", numeric: true });
 
-/** What sorting knows about an app on this computer. */
-export type SortFacts = { lastPlayed?: number; addedAt?: number; installedAt?: number; updatedAt?: number; installed: boolean };
+/** Sorts by the year the game an app plays first came out: they need game-years.ts to have looked it up. */
+export const byRelease = (sort: LibrarySort) => sort === "released" || sort === "released-new";
+
+/**
+ * What sorting knows about an app on this computer: `year` the one its game first came out in (game-years.ts), and
+ * `playTime` in seconds.
+ */
+export type SortFacts = { lastPlayed?: number; addedAt?: number; installedAt?: number; updatedAt?: number; playTime?: number; year?: number | null; installed: boolean };
 
 /** The game an app plays, or its own name for an app without one. */
 const gameOf = (entry: Entry) => entry.games[0]?.title ?? entry.projectName;
@@ -83,6 +109,17 @@ export function compareApps(sort: LibrarySort, a: Entry, b: Entry, facts: (entry
       return (fb.addedAt ?? 0) - (fa.addedAt ?? 0) || name;
     case "updated":
       return updatedAt(b) - updatedAt(a) || name;
+    case "installed-at":
+      return (fb.installedAt ?? 0) - (fa.installedAt ?? 0) || name;
+    case "playtime":
+      return (fb.playTime ?? 0) - (fa.playTime ?? 0) || name;
+    case "released":
+    case "released-new": {
+      // A game with no year known goes last, either way.
+      const [ya, yb] = [fa.year ?? undefined, fb.year ?? undefined];
+      if (ya === undefined || yb === undefined) return Number(ya === undefined) - Number(yb === undefined) || name;
+      return (sort === "released" ? ya - yb : yb - ya) || byTitle(gameOf(a), gameOf(b)) || name;
+    }
     case "game":
       return byTitle(gameOf(a), gameOf(b)) || name;
     case "rating":

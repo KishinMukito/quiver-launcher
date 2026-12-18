@@ -9,6 +9,9 @@ import { createContext, startTransition, useCallback, useContext, useEffect, use
 import { msg, plural, t } from "@lingui/core/macro";
 import { ApiError, createClient, createGithub, createGitlab, createProviders, githubAsset, githubProvider, githubRepository, parseRepository, toRef, type Asset, type Client, type Console, type Entry, type Github, type Gitlab, type Os, type HistoryRelease, type Release, type SetupFile, type ReleaseScan, type ReleaseStatus, type UnverifiedRelease, type Verified, type Withdrawn, type Providers, type RepositoryRef } from "@quiverlauncher/api";
 import type { HiddenApp } from "./browse-hidden";
+import type { TvSettings } from "./tv/settings";
+import { programHints } from "./tv/programs/programs";
+import { tvNative } from "./tv/tvNative";
 import type { DiscoverRows } from "./discover-rows";
 import { hideOnApp, shownTags, type HiddenTags } from "./catalog-tags";
 import type { GameFailure } from "./game-report";
@@ -365,8 +368,8 @@ type Launcher = {
   /** The account's cloud saves for an app, or null when it has none: signed out, switched off, or not from the catalog. */
   cloudSavesFor: (id: string) => CloudApi | null;
   /** The app whose Play asks which of the player's programs to start; null closes the prompt. */
-  choosingProgram: string | null;
-  chooseProgram: (id: string | null) => void;
+  choosingProgram: ProgramChoice | null;
+  chooseProgram: (choice: ProgramChoice | null) => void;
   /** The app whose page asks for the player's own copy of its game (own-copy-setup.tsx): `play` once it's set up, from Play. */
   /** `shortcut`: a desktop or Steam shortcut is waiting to start the game once it's set up (shortcut_play.rs). */
   settingUpCopy: { id: string; fileId?: string; play?: boolean; shortcut?: ShortcutPlay } | null;
@@ -488,6 +491,8 @@ type Launcher = {
   notice: ({ text: string } & NoticeOptions) | null;
   setNotice: (text: string | null, options?: NoticeOptions) => void;
   dismiss: (id: string) => void;
+  /** Shows an error on the app, as a launch or download that failed does: a game that closed right after starting (tv/). */
+  fail: (id: string, error: string) => void;
   /** The installed apps moving the apps folder takes along: those in it, and those kept elsewhere it can bring in. */
   movableApps: () => MovableApps;
   /** The app whose folder the player is renaming; null closes the prompt. */
@@ -1260,7 +1265,13 @@ export const catalogOs = (os: Os) => (os === "linux" ? undefined : os);
  * Whether Get can install the app on this computer: from its verified release, or with none (a nightly whose builds
  * never wait out their 48 hours, say) from its newest release upstream, after a warning.
  */
-export const canGet = (entry: Entry, os: string) => availableOn(entry, os) && Boolean(entry.verified || entry.lastReleaseVersion);
+export const canGet = (entry: Entry, os: string) => availableOn(entry, os) && canAdd(entry);
+
+/**
+ * Whether Add can put the app in the library: it has a release, for this computer or another. One for another platform
+ * is there for the player's devices of that platform, as the library is synced; Install is still only where `canGet` is.
+ */
+export const canAdd = (entry: Entry) => Boolean(entry.verified || entry.lastReleaseVersion);
 
 /**
  * Whether Quiver knows which release an install is. A copy it doesn't (3.x's 0.0.0, v3.rs: one the player unzipped and
@@ -1568,6 +1579,12 @@ export const folderGone = (job: Job | undefined) => Boolean(job && "error" in jo
 
 const NO_PROGRAM = "Couldn't find a program to start in this app's folder.";
 /** Whether starting an app failed because Quiver can't tell which program starts it: lib.rs's NO_PROGRAM. */
+/** Play's question, which of an app's programs starts (App.tsx, tv/programs/ProgramPrompt.tsx); `remember` keeps the answer as its program. */
+export type ProgramChoice = { id: string; programs: string[]; remember?: boolean };
+
+/** Play looks in the app's folder for its program: not the player's own program, a Windows installer's, or one they chose. */
+const ownFolder = (install: Install) => !install.local && !install.installer && !install.program && !install.launch?.executable;
+
 export const noProgram = (job: Job | undefined) => Boolean(job && "error" in job && job.error === NO_PROGRAM);
 
 /** Whether the player can point Quiver at where an app is: it has no install here, or the one here lost its folder. Never during a download, or for the player's own files. */
@@ -1780,6 +1797,8 @@ export type Settings = {
   projectDetailsClosed?: boolean;
   /** TV mode: on, off, or unset, on by itself in Steam's Game Mode. */
   tvMode?: "on" | "off";
+  /** TV mode's own settings (tv/settings.ts), only those changed from the defaults. */
+  tv?: Partial<TvSettings>;
   fullscreen?: boolean;
   /** The system's title bar over the window; unset, the window's buttons are in the top bar instead. */
   systemTitleBar?: boolean;
@@ -1905,6 +1924,8 @@ export type Settings = {
   closeComboOff?: boolean;
   /** The buttons that close it, as gamepad.rs names them; unset is Start + Select (CLOSE_COMBOS in controls.tsx). */
   closeCombo?: string[];
+  /** Linux: holding Select while a game runs makes the right stick a mouse pointer (src-tauri/src/tv/pointer.rs); off unless turned on, as games use Select themselves. */
+  selectPointer?: boolean;
   /** The library in sections by original console: what groupBy "console" was before there were other sections. */
   byConsole?: boolean;
   /** The library in sections (group.ts); unset is one piece. */
@@ -2168,7 +2189,7 @@ function LauncherState({ saved, children }: { saved: Saved; children: ReactNode 
   const askPlace = (entry: Entry | null, release?: Release, options?: GetOptions, also?: Entry[]) => setPlacing(entry ? { entry, release, options, ...(also?.length ? { also } : {}) } : null);
   const [addingFiles, askAddFiles] = useState<Entry | null>(null);
   const [changingVersion, changeVersion] = useState<Entry | null>(null);
-  const [choosingProgram, chooseProgram] = useState<string | null>(null);
+  const [choosingProgram, chooseProgram] = useState<ProgramChoice | null>(null);
   const [savesConflict, setSavesConflict] = useState<Launcher["savesConflict"]>(null);
   const [preparing, setPreparing] = useState<Preparing | null>(null);
   // Play reads it: the setup step running now, which another Play of the same app brings back rather than runs twice.
@@ -2425,10 +2446,13 @@ function LauncherState({ saved, children }: { saved: Saved; children: ReactNode 
     const failedOff = native.onAppFailed((failure) => {
       const { catalog, installs } = forUsage.current;
       const id = failure.id;
-      // Only an app there's a name and an install to show for: one that's gone since says nothing, now or later.
-      if (!id || !installs[id] || !catalog[id]) return;
+      // Only an app there's a name and an install to show for: one that's gone since says nothing, now or later. One
+      // that needs the player's own copy of the game has the ROM dialog instead (tv/programs/usePrograms.ts).
+      if (!id || !installs[id] || !catalog[id] || failure.rom) return;
       track("app_failed", { ...playedRef(appRef(id, catalog[id].slug), installs[id].version), kind: failure.kind });
-      setFailed({ ...failure, at: Date.now() });
+      // TV mode says so itself (tv/views/Notices.tsx): the desktop's dialog would wait under it, to greet the player
+      // whenever they leave it.
+      if (!tvModeOn(forUsage.current.settings, config)) setFailed({ ...failure, at: Date.now() });
     });
     // Once the catalog and the account have had time to come in, so its counts are of the library as it is.
     const counted = setTimeout(() => {
@@ -2491,12 +2515,14 @@ function LauncherState({ saved, children }: { saved: Saved; children: ReactNode 
   // Start + Select, or the buttons the player chose, close the game being played (gamepad.rs), unless they turned it off.
   const closeCombo = settings.closeCombo?.join("+");
   useEffect(() => void native.closeCombo(!settings.closeComboOff, closeCombo?.split("+")).catch(() => {}), [settings.closeComboOff, closeCombo]);
+  // On Linux, Select is a mouse pointer during a game (gamepad.rs), once the player turned it on.
+  useEffect(() => void native.selectPointer(Boolean(settings.selectPointer)).catch(() => {}), [settings.selectPointer]);
   const tv = tvModeOn(settings, config);
   // Again as the window changes: TV mode's going full screen, or the launcher moving to another screen.
   useEffect(() => {
     let last = document.documentElement.style.getPropertyValue("zoom");
     const apply = () => {
-      const next = String(pageZoom(settings.scale ?? 1, tv, window.innerWidth, window.innerHeight));
+      const next = String(pageZoom(settings.scale ?? 1, tv, window.innerWidth));
       if (next === last) return;
       last = next;
       document.documentElement.style.setProperty("zoom", next);
@@ -3600,7 +3626,14 @@ function LauncherState({ saved, children }: { saved: Saved; children: ReactNode 
       if (!library.some((i) => i.id === entry.id)) track("app_added", { kind: "catalog", slug: entry.slug });
       add(entry);
       const name = entry.projectName;
-      setNotice(t`${name} is in your library.`);
+      // One this computer can't install is for the player's other devices, which only an account's library reaches.
+      setNotice(
+        availableOn(entry, config.os)
+          ? t`${name} is in your library.`
+          : userId
+            ? t`${name} is in your library, for your other devices.`
+            : t`${name} is in your library. Sign in to have it on your other devices.`,
+      );
     },
     addAllToLibrary(entries) {
       setCatalog((c) => ({ ...c, ...Object.fromEntries(entries.map((e) => [e.id, withNewer(c[e.id], e)])) }));
@@ -3875,7 +3908,16 @@ function LauncherState({ saved, children }: { saved: Saved; children: ReactNode 
       }
       // The programs the player picked for Play: one starts; more, and they choose (a shortcut starts the first).
       const programs = install.launch?.programs ?? [];
-      if (!executable && programs.length > 1 && !shortcut) return chooseProgram(id);
+      if (!executable && programs.length > 1 && !shortcut) return chooseProgram({ id, programs });
+      // None picked: the catalog's name for it, else the player says which of several (tv/programs.rs), once.
+      // Not for a shortcut, which starts what Play would without asking.
+      if (!executable && !programs.length && ownFolder(install) && config.os !== "android" && config.os !== "ios") {
+        const hints = programHints(config.os, install.executables, catalog[id]?.launcher?.preferredExecutables);
+        // The port's own setup file names its program too: then it's no question (tv/programs.rs).
+        const found = await tvNative.programs(install.folder, install.dir, hints, setupFile, Boolean(install.wine)).catch(() => null);
+        if (found?.matched) executable = found.matched;
+        else if (!shortcut && found && found.choices.length > 1 && (config.os !== "windows" || found.unsure)) return chooseProgram({ id, programs: found.choices, remember: true });
+      }
       const chosen = executable ?? programs[0];
       const launch = { ...install.launch, ...(chosen ? { executable: chosen } : {}), windowsRunner: settings.windowsRunner, copies: launchCopies(catalog[id], install), ownLauncher: own };
       let program = install.program;
@@ -4219,6 +4261,7 @@ function LauncherState({ saved, children }: { saved: Saved; children: ReactNode 
       return missing;
     },
     dismiss: (id) => setJobs(({ [id]: _, ...rest }) => rest),
+    fail: (id, error) => fail(id, error),
     movableApps: () => movableApps(installs),
     appsFolders: () => appsFolders(installs, config.appsDir),
     sortPlan: () => sortPlan(installs, config.appsDir, catalog, consoleNames, ownConsoles, settings),

@@ -13,8 +13,8 @@
 //! Quiver, say) the controllers are let go, so the game has them to itself.
 //! On Windows SDL holds some (DirectInput ones, wheels among them) exclusively.
 //! Except while a game Quiver started runs, for the buttons that close it (Start + Select unless others are chosen)
-//! (session.rs): then they're read in the background, sending nothing, and
-//! without DirectInput.
+//! (session.rs), and on Linux the mouse pointer from the controller (tv/pointer.rs): then they're read in the
+//! background, sending nothing, and without DirectInput.
 use std::sync::Mutex;
 
 /// Names of the connected controllers, and the labels of the one used last.
@@ -229,6 +229,7 @@ mod sdl {
                             // SAFETY: opened by connect and not closed since.
                             unsafe { SDL_CloseGamepad(pad) };
                         }
+                        in_game.forget(id.0);
                         for key in held.forget(id.0) {
                             send(key, false);
                         }
@@ -248,6 +249,9 @@ mod sdl {
                     }
                     SDL_EVENT_GAMEPAD_AXIS_MOTION => {
                         let event = unsafe { event.gaxis };
+                        if behind {
+                            in_game.axis(event.which.0, SDL_GamepadAxis(event.axis.into()), event.value);
+                        }
                         for (key, down) in axis(SDL_GamepadAxis(event.axis.into()), event.value) {
                             if held.set(event.which.0, key, down) {
                                 send(key, down);
@@ -257,7 +261,11 @@ mod sdl {
                     _ => {}
                 }
             }
-            in_game.tick(app, &held);
+            if behind {
+                in_game.tick(app, &held);
+            } else {
+                in_game.release();
+            }
             // Often enough to feel instant; with none connected, often enough to see one arrive.
             std::thread::sleep(Duration::from_millis(if open.is_empty() { 250 } else { 10 }));
         }
@@ -279,17 +287,42 @@ mod sdl {
     const CLOSE_HOLD: Duration = Duration::from_secs(1);
 
     /// While a game the launcher started runs (session.rs): the buttons chosen in Settings (Start + Select at first),
-    /// held together on one controller for a second, close it, for games with no way to quit.
+    /// held together on one controller for a second, close it, for games with no way to quit; and on Linux, holding
+    /// Select makes the right stick a mouse pointer (RT clicks, LT right-clicks, the left stick scrolls), for launchers
+    /// that only take a mouse.
     #[derive(Default)]
     struct InGame {
         /// Since when the buttons have been held, and whether that hold has acted already.
         combo: Option<(Instant, bool)>,
+        #[cfg(target_os = "linux")]
+        pointer: Pointer,
     }
 
     impl InGame {
+        #[cfg_attr(not(target_os = "linux"), allow(unused_variables))]
+        fn axis(&mut self, pad: u32, axis: SDL_GamepadAxis, value: i16) {
+            #[cfg(target_os = "linux")]
+            self.pointer.axis(pad, axis, value);
+        }
+
+        #[cfg_attr(not(target_os = "linux"), allow(unused_variables))]
+        fn forget(&mut self, pad: u32) {
+            #[cfg(target_os = "linux")]
+            self.pointer.sticks.remove(&pad);
+        }
+
+        fn release(&mut self) {
+            self.combo = None;
+            #[cfg(target_os = "linux")]
+            self.pointer.release();
+        }
+
         fn tick(&mut self, app: &AppHandle, held: &Held) {
             let buttons = crate::session::close_buttons();
-            if !held.combo(&buttons) {
+            let closing = held.combo(&buttons);
+            #[cfg(target_os = "linux")]
+            self.pointer.tick(held, closing, |line| crate::append_log(&app.state::<crate::Data>().0.join("quiver.log"), line));
+            if !closing {
                 self.combo = None;
             } else if let Some((since, done)) = self.combo.as_mut() {
                 if !*done && since.elapsed() >= CLOSE_HOLD {
@@ -307,6 +340,84 @@ mod sdl {
                 }
             } else {
                 self.combo = Some((Instant::now(), false));
+            }
+        }
+    }
+
+    /// Making the virtual mouse failed once (e.g., no `/dev/uinput` access): don't spam the log on focus changes.
+    #[cfg(target_os = "linux")]
+    static POINTER_FAILED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+    /// The mouse pointer from a controller (Linux, tv/pointer.rs).
+    #[cfg(target_os = "linux")]
+    #[derive(Default)]
+    struct Pointer {
+        /// Each controller's right stick and left stick's y, -1 to 1.
+        sticks: HashMap<u32, (f32, f32, f32)>,
+        mouse: Option<crate::tv::pointer::VirtualMouse>,
+        /// The left and right buttons, held.
+        clicks: (bool, bool),
+        last: Option<Instant>,
+    }
+
+    #[cfg(target_os = "linux")]
+    impl Pointer {
+        fn axis(&mut self, pad: u32, axis: SDL_GamepadAxis, value: i16) {
+            let value = value as f32 / i16::MAX as f32;
+            let stick = self.sticks.entry(pad).or_default();
+            match axis {
+                SDL_GAMEPAD_AXIS_RIGHTX => stick.0 = value,
+                SDL_GAMEPAD_AXIS_RIGHTY => stick.1 = value,
+                SDL_GAMEPAD_AXIS_LEFTY => stick.2 = value,
+                _ => {}
+            }
+        }
+
+        fn release(&mut self) {
+            use crate::tv::pointer::{BTN_LEFT, BTN_RIGHT};
+            if let Some(mouse) = self.mouse.as_mut() {
+                if self.clicks.0 {
+                    mouse.button(BTN_LEFT, false);
+                }
+                if self.clicks.1 {
+                    mouse.button(BTN_RIGHT, false);
+                }
+            }
+            self.clicks = (false, false);
+            self.mouse = None;
+            self.last = None;
+        }
+
+        fn tick(&mut self, held: &Held, closing: bool, log: impl Fn(&str)) {
+            use crate::tv::pointer::{BTN_LEFT, BTN_RIGHT};
+            let seconds = self.last.replace(Instant::now()).map_or(0.0, |t| t.elapsed().as_secs_f32().min(0.05));
+            let on = crate::session::POINTER.load(Ordering::Relaxed) && crate::session::playing();
+            if !on {
+                self.release();
+                return;
+            }
+            // Don't wake the virtual mouse while the player is holding the close-game combo (e.g. Start + Select).
+            let pad = held.holding("Select").filter(|_| !closing);
+            if pad.is_some() && self.mouse.is_none() && !POINTER_FAILED.load(Ordering::Relaxed) {
+                match crate::tv::pointer::VirtualMouse::new() {
+                    Ok(mouse) => self.mouse = Some(mouse),
+                    Err(e) => {
+                        POINTER_FAILED.store(true, Ordering::Relaxed);
+                        log(&format!("The pointer from the controller is unavailable: {e}"));
+                    }
+                }
+            }
+            let Some(mouse) = self.mouse.as_mut() else { return };
+            let wanted = pad.map_or((false, false), |p| (held.has(p, "RightTrigger2"), held.has(p, "LeftTrigger2")));
+            if wanted.0 != self.clicks.0 {
+                mouse.button(BTN_LEFT, wanted.0);
+            }
+            if wanted.1 != self.clicks.1 {
+                mouse.button(BTN_RIGHT, wanted.1);
+            }
+            self.clicks = wanted;
+            if let Some(&(x, y, scroll)) = pad.and_then(|p| self.sticks.get(&p)) {
+                mouse.steer((x, y), scroll, seconds);
             }
         }
     }
@@ -459,6 +570,17 @@ mod sdl {
         /// All these buttons held together on one controller.
         fn combo(&self, buttons: &[String]) -> bool {
             !buttons.is_empty() && self.0.values().any(|keys| buttons.iter().all(|b| keys.contains(b.as_str())))
+        }
+
+        /// The controller holding `key`, if one is.
+        #[cfg(target_os = "linux")]
+        fn holding(&self, key: &str) -> Option<u32> {
+            self.0.iter().find(|(_, keys)| keys.contains(key)).map(|(&pad, _)| pad)
+        }
+
+        #[cfg(target_os = "linux")]
+        fn has(&self, pad: u32, key: &str) -> bool {
+            self.0.get(&pad).is_some_and(|keys| keys.contains(key))
         }
     }
 

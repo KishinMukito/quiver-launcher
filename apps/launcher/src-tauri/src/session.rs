@@ -72,6 +72,12 @@ pub fn track(game: Started, dir: Option<PathBuf>, ended: impl FnOnce(Ended) + Se
         Started::Elsewhere(_) => None,
     };
     *PLAYING.lock().unwrap_or_else(|e| e.into_inner()) = Some((session, root, dir.clone(), since));
+    // Its window in front of Quiver's, which Windows doesn't always allow it (tv/front.rs).
+    #[cfg(windows)]
+    if root.is_some() || dir.is_some() {
+        let dir = dir.clone();
+        let _ = std::thread::Builder::new().name("game-to-front".into()).spawn(move || crate::tv::front::bring_forward(session, root, dir, since));
+    }
     std::thread::Builder::new()
         .name("game-session".into())
         .spawn(move || {
@@ -105,9 +111,29 @@ pub fn track(game: Started, dir: Option<PathBuf>, ended: impl FnOnce(Ended) + Se
         .ok();
 }
 
-/// Whether the controllers are worth reading while a game is in front: for the buttons that close it.
+/// The launcher's setting "Mouse pointer with Select" (tv/pointer.rs, Linux): off until the player turns it on.
+pub static POINTER: AtomicBool = AtomicBool::new(false);
+
+#[tauri::command]
+pub fn select_pointer(on: bool) {
+    POINTER.store(on, Ordering::Relaxed);
+}
+
+/// Whether a game the launcher started is running.
+pub fn playing() -> bool {
+    PLAYING.lock().unwrap_or_else(|e| e.into_inner()).is_some()
+}
+
+/// Whether `session` is still the active running game session.
+#[cfg(windows)]
+pub(crate) fn is_current(session: u64) -> bool {
+    PLAYING.lock().unwrap_or_else(|e| e.into_inner()).as_ref().is_some_and(|(s, _, _, _)| *s == session)
+}
+
+/// Whether the controllers are worth reading while a game is in front: for the buttons that close it, or on Linux
+/// the pointer.
 pub fn watching() -> bool {
-    CLOSE_COMBO.load(Ordering::Relaxed) && PLAYING.lock().unwrap_or_else(|e| e.into_inner()).is_some()
+    playing() && (CLOSE_COMBO.load(Ordering::Relaxed) || (cfg!(target_os = "linux") && POINTER.load(Ordering::Relaxed)))
 }
 
 /// The launcher's setting: whether holding buttons together closes the game being played, and which. Fewer than two
@@ -197,10 +223,11 @@ fn close_windows(pids: &[Pid]) {
 }
 
 /// The game's process, everything it started, and anything of the game's (`of_game`).
-fn game_processes(system: &mut System, root: Option<Pid>, dir: Option<&Path>, since: u64) -> Vec<Pid> {
+pub(crate) fn game_processes(system: &mut System, root: Option<Pid>, dir: Option<&Path>, since: u64) -> Vec<Pid> {
     refresh_for_game(system);
     let me = Pid::from_u32(std::process::id());
-    let mut found: Vec<Pid> = root.into_iter().collect();
+    // Only seed with `root` if it's still the same process (started at or after `since`) to avoid PID-reuse hazards.
+    let mut found: Vec<Pid> = root.filter(|pid| system.process(*pid).is_some_and(|p| p.start_time() >= since)).into_iter().collect();
     loop {
         let more: Vec<Pid> = system
             .processes()
@@ -312,13 +339,15 @@ mod tests {
     #[test]
     fn closing_a_game_ends_what_it_started_too() {
         // A "game" that starts another process and ignores being asked to quit, so it has to be forced.
+        let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs().saturating_sub(1);
         let mut game = std::process::Command::new("sh").args(["-c", "trap '' TERM; sleep 30 & wait"]).stdout(Stdio::null()).spawn().unwrap();
         std::thread::sleep(Duration::from_millis(300));
         let mut system = System::new();
         let root = Pid::from_u32(game.id());
-        let started = game_processes(&mut system, Some(root), None, u64::MAX);
+        assert!(game_processes(&mut system, Some(root), None, u64::MAX).is_empty(), "ignores a root started before `since`");
+        let started = game_processes(&mut system, Some(root), None, since);
         assert!(started.len() >= 2, "{started:?}");
-        let outcome = close_tree(Some(root), None, u64::MAX, Duration::from_millis(500));
+        let outcome = close_tree(Some(root), None, since, Duration::from_millis(500));
         assert!(outcome.contains(&format!("{} forced", started.len())), "{outcome}");
         assert!(game.wait().is_ok());
         system.refresh_processes(ProcessesToUpdate::All, true);
