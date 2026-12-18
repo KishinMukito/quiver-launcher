@@ -34,47 +34,62 @@ export function StickyBack({ shown = true }: { shown?: boolean }) {
     const layer = box.current?.parentElement;
     if (!layer) return;
     const scroller = scrollParent(layer);
+    const scrollTarget: EventTarget = scroller ?? window;
     const syncInset = () => {
       // Sticky offsets count from inside the scroller's padding: its top edge is that much above 0.
       const style = scroller && getComputedStyle(scroller);
       const next = { top: 10 - (parseFloat(style?.paddingTop ?? "0") || 0), left: style && parseFloat(style.paddingLeft) > 0 ? 0 : -1 };
       setInset((was) => (was.top === next.top && was.left === next.left ? was : next));
     };
-    syncInset();
-    window.addEventListener("resize", syncInset, { passive: true });
     let link: HTMLElement | null = null;
-    let watch: IntersectionObserver | undefined;
+    let showing = false;
+    const sync = () => {
+      if (!link?.isConnected || layer.hidden) {
+        if (showing) {
+          showing = false;
+          setBack(null);
+        }
+        return;
+      }
+      const r = link.getBoundingClientRect();
+      const top = scroller ? scroller.getBoundingClientRect().top : 0;
+      const outOfSight = r.height > 0 && r.bottom <= top;
+      if (outOfSight === showing) return;
+      showing = outOfSight;
+      if (!outOfSight) return setBack(null);
+      const to = link;
+      // As the page's own link looks: its icons, words and letters (some pages' are in capitals, some beside an icon of where it goes).
+      if (label.current) label.current.replaceChildren(...Array.from(to.childNodes, (node) => node.cloneNode(true)));
+      const look = getComputedStyle(to);
+      setBack({
+        look: { textTransform: look.textTransform as CSSProperties["textTransform"], letterSpacing: look.letterSpacing, fontSize: look.fontSize, fontWeight: look.fontWeight },
+        press: () => to.click(),
+      });
+    };
     const find = () => {
       if (link?.isConnected) return;
       const next = layer.querySelector<HTMLElement>(".back-link");
       if (next === link) return;
       link = next;
-      watch?.disconnect();
-      if (!link) return setBack(null);
-      const to = link;
-      watch = new IntersectionObserver(
-        ([seen]) => {
-          if (!to.isConnected || layer.hidden || seen?.isIntersecting) return setBack(null);
-          // As the page's own link looks: its icons, words and letters (some pages' are in capitals, some beside an icon of where it goes).
-          if (label.current) label.current.replaceChildren(...Array.from(to.childNodes, (node) => node.cloneNode(true)));
-          const look = getComputedStyle(to);
-          setBack({
-            look: { textTransform: look.textTransform as CSSProperties["textTransform"], letterSpacing: look.letterSpacing, fontSize: look.fontSize, fontWeight: look.fontWeight },
-            press: () => to.click(),
-          });
-        },
-        { root: scroller },
-      );
-      watch.observe(to);
+      showing = false;
+      setBack(null);
+      sync();
     };
+    const onResize = () => {
+      syncInset();
+      sync();
+    };
+    syncInset();
     find();
+    scrollTarget.addEventListener("scroll", sync, { passive: true });
+    window.addEventListener("resize", onResize, { passive: true });
     // A page that draws its Back link after it loads, or swaps it (a failed page's, an app's after its data).
     const changes = new MutationObserver(find);
     changes.observe(layer, { childList: true, subtree: true });
     return () => {
-      window.removeEventListener("resize", syncInset);
+      scrollTarget.removeEventListener("scroll", sync);
+      window.removeEventListener("resize", onResize);
       changes.disconnect();
-      watch?.disconnect();
     };
   }, [shown]);
 
