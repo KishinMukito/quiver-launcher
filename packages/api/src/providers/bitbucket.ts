@@ -2,7 +2,7 @@ import { ApiError } from "../errors";
 import { inferPlatform } from "../platform";
 import type { Release } from "../index";
 import { refusal } from "./refusal";
-import type { RepositoryProvider } from "./types";
+import type { RepositoryInfo, RepositoryProvider } from "./types";
 
 type RawDownload = { name: string; size?: number; created_on?: string; links?: { self?: { href?: string } } };
 type RawPage = { values?: RawDownload[]; next?: string };
@@ -91,6 +91,39 @@ export const bitbucketProvider: RepositoryProvider = {
       if (response.status !== 404) throw fail(response);
     }
     return null;
+  },
+  async info(ref, ctx): Promise<RepositoryInfo | null> {
+    const headers = { Accept: "application/json", ...authOf(ctx.token) };
+    const fail = (response: Response) => bitbucketError(response, Boolean(ctx.token?.trim()));
+    const [workspace = "", slug = ""] = ref.repository.split("/");
+    const response = await ctx.fetch(
+      `${API}/repositories/${encodeURIComponent(workspace)}/${encodeURIComponent(slug)}`,
+      { headers },
+    );
+    if (response.status === 404) return null;
+    if (!response.ok) throw fail(response);
+    type RawRepo = {
+      description?: string | null;
+      owner?: { display_name?: string; nickname?: string };
+      workspace?: { slug?: string; name?: string };
+      language?: string | null;
+      mainbranch?: { name?: string };
+      updated_on?: string | null;
+      website?: string | null;
+    };
+    const r = (await response.json()) as RawRepo;
+    const pushedAt = Date.parse(r.updated_on ?? "") || 0;
+    const author = r.owner?.display_name?.trim() || r.owner?.nickname?.trim() || r.workspace?.name?.trim() || r.workspace?.slug?.trim();
+    const rawSite = r.website?.trim();
+    const homepage = rawSite && /^https?:\/\//i.test(rawSite) ? rawSite : undefined;
+    return {
+      ...(r.description?.trim() ? { description: r.description.trim() } : {}),
+      ...(author ? { author } : {}),
+      ...(r.language?.trim() ? { language: r.language.trim() } : {}),
+      ...(r.mainbranch?.name?.trim() ? { defaultBranch: r.mainbranch.name.trim() } : {}),
+      ...(pushedAt > 0 ? { pushedAt } : {}),
+      ...(homepage ? { homepage } : {}),
+    };
   },
   webUrl: (ref) => `https://bitbucket.org/${ref.repository}`,
   token: {

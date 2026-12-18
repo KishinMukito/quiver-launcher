@@ -69,6 +69,8 @@ msgid "{0, plural, one {# app stays at the top of the apps folder} other {# apps
 msgstr "{0, plural, other {# 個應用程式留在應用程式資料夾頂層}}"
 
 #. placeholder {0}: f.apps.length
+#. placeholder {0}: listed.length
+#: ../../apps/launcher/src/library.tsx
 #: ../../apps/launcher/src/settings-page.tsx
 msgid "{0, plural, one {# app} other {# apps}}"
 msgstr "{0, plural, one {# 個應用程式} other {# 個應用程式}}"
@@ -2681,6 +2683,7 @@ msgid "Buttons that close a game"
 msgstr "關閉遊戲的按鍵"
 
 #. Before a developer's name in the app hero
+#. Before a developer's name in the app hero
 #: ../../apps/launcher/src/App.tsx
 msgid "by"
 msgstr ""
@@ -3888,6 +3891,14 @@ msgstr "安裝失敗"
 #: ../../apps/launcher/src/discussions.tsx
 msgid "Couldn't load discussions. Try again later."
 msgstr "無法載入討論。請稍後再試。"
+
+#: ../../apps/launcher/src/detail.tsx
+msgid "Couldn't load README from {host}: {error}"
+msgstr ""
+
+#: ../../apps/launcher/src/detail.tsx
+msgid "Couldn't load releases"
+msgstr ""
 
 #: ../../apps/launcher/src/detail.tsx
 msgid "Couldn't load the release notes."
@@ -5344,6 +5355,8 @@ msgstr ""
 msgid "Group colour"
 msgstr ""
 
+#. Title at the top of a library group's right-click menu
+#. Title at the top of a library group's right-click menu
 #. Title at the top of a library group's right-click menu
 #. Title at the top of the library's Group by menu
 #: ../../apps/launcher/src/library-view.tsx
@@ -6896,6 +6909,10 @@ msgid "Loading playlist…"
 msgstr ""
 
 #: ../../apps/launcher/src/detail.tsx
+msgid "Loading README from {host}…"
+msgstr ""
+
+#: ../../apps/launcher/src/detail.tsx
 msgid "Loading releases"
 msgstr "正在載入版本"
 
@@ -7899,6 +7916,10 @@ msgid "No releases"
 msgstr "沒有版本"
 
 #: ../../apps/launcher/src/detail.tsx
+msgid "No releases found"
+msgstr ""
+
+#: ../../apps/launcher/src/detail.tsx
 msgid "No releases found."
 msgstr "未找到版本。"
 
@@ -8706,6 +8727,11 @@ msgstr "置頂"
 #. A library group's pin: keep it at the top
 #: ../../apps/launcher/src/library.tsx
 msgid "Pin {name} to the top"
+msgstr ""
+
+#. Menu from a right-click on a library group: pins it to the top of the list
+#: ../../apps/launcher/src/library.tsx
+msgid "Pin group to top"
 msgstr ""
 
 #: ../../apps/launcher/src/detail.tsx
@@ -9681,6 +9707,7 @@ msgid "Release notes"
 msgstr ""
 
 #. Tab of an app's page
+#. Tab of an app's page
 #. Which of an app's releases it gets: main releases only, or pre-releases too
 #: ../../apps/launcher/src/App.tsx
 #: ../ui/src/app-details.tsx
@@ -10456,10 +10483,8 @@ msgstr "搜尋你的遊戲庫"
 msgid "Searching…"
 msgstr "正在搜尋…"
 
-#. Label of how the library is split into sections (by console, say)
 #. Library view option: how the library is split into sections
 #: ../../apps/launcher/src/library-view.tsx
-#: ../../apps/launcher/src/library.tsx
 msgid "Sections"
 msgstr "分割槽"
 
@@ -10928,6 +10953,7 @@ msgid "Show group icons"
 msgstr ""
 
 #. Menu from a right-click on a library group: opens the Group by menu
+#. Menu from a right-click on a library group: opens the Group by menu
 #: ../../apps/launcher/src/library.tsx
 msgid "Show group options"
 msgstr ""
@@ -11066,6 +11092,11 @@ msgstr "連線遊戲控制器時，在螢幕底部顯示各個按鈕的功能"
 #: ../../apps/launcher/src/tag-settings.tsx
 msgid "Showing"
 msgstr "顯示中"
+
+#. placeholder {0}: listed.length
+#: ../../apps/launcher/src/library.tsx
+msgid "Showing {0} of {tabTotal}"
+msgstr ""
 
 #: ../../apps/launcher/src/tv/views/AppOptionsDrawer.tsx
 msgid "Shown in Discover."
@@ -12359,6 +12390,10 @@ msgstr ""
 msgid "These old copies moved safely, but some of their files were in use and stayed behind. You can delete them:"
 msgstr "這些舊副本已安全移動，但部分檔案當時正在使用，因此仍留在原處。你可以刪除它們："
 
+#: ../../apps/launcher/src/detail.tsx
+msgid "These releases come directly from {host}. Quiver hasn't checked them, so install only from sources you trust."
+msgstr ""
+
 #: ../../apps/launcher/src/saves-tab.tsx
 msgid "These saves are too big for cloud saves ({max}). They're backed up on this computer only."
 msgstr "這些存檔太大，無法使用雲端存檔（{max}）。它們只備份在這部電腦上。"
@@ -12556,6 +12591,10 @@ msgstr "此版本僅提供 Windows 安裝程式（MSI）。請先解除安裝，
 #: ../../apps/launcher/src/detail.tsx
 msgid "This release was withdrawn, so it doesn't link its files. Installing it asks you to accept the risk first."
 msgstr "此版本已撤回，因此不會關聯其檔案。安裝前，你需要先確認願意承擔風險。"
+
+#: ../../apps/launcher/src/detail.tsx
+msgid "This repository doesn't have any releases yet."
+msgstr ""
 
 #: ../../apps/launcher/src/own.tsx
 #: ../../apps/launcher/src/store.tsx
@@ -12886,6 +12925,11 @@ msgstr "取消固定並安裝 {version}"
 
 #: ../../apps/launcher/src/tv/views/AppOptionsDrawer.tsx
 msgid "Unpin from Home"
+msgstr ""
+
+#. Menu from a right-click on a library group: stops pinning it to the top
+#: ../../apps/launcher/src/library.tsx
+msgid "Unpin group"
 msgstr ""
 
 #. Controller hint: what Confirm does on an app selected in the library, taking it out of those selected
@@ -13377,6 +13421,10 @@ msgstr "檢視選項"
 #: ../../apps/launcher/src/card-menu.tsx
 msgid "View repository"
 msgstr "檢視程式碼儲存庫"
+
+#: ../../apps/launcher/src/detail.tsx
+msgid "View repository on {host}"
+msgstr ""
 
 #: ../../apps/launcher/src/tv/views/TvWaysToPlay.tsx
 msgid "Viewing"

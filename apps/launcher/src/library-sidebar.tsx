@@ -4,7 +4,7 @@
  * sidebar stays in place under the top bar as the app's page scrolls.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as KeyEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
-import { Check, EyeOff, Pin, X } from "lucide-react";
+import { Check, EyeOff, Folder, Pin, X } from "lucide-react";
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { Entry } from "@quiverlauncher/api";
@@ -12,6 +12,7 @@ import { hasUpdate, useJob, useLauncher } from "./store";
 import { CardArt, useLibraryView } from "./library-view";
 import { namesOf } from "./library-tile";
 import { SIDEBAR_WIDTHS, sidebarWidth } from "./sidebar";
+import { shortName } from "./group";
 import { GameMenu } from "./card-menu";
 import { useTicked } from "./library-ticking";
 import { pageArea } from "./spatial";
@@ -155,6 +156,9 @@ export function SidebarList({
   withMenu,
   folded,
   onFold,
+  pinned,
+  shorten = false,
+  onHeadingMenu,
 }: {
   /** Headings and their apps; an empty heading shows its apps without one. */
   groups: [string, Entry[]][];
@@ -167,6 +171,12 @@ export function SidebarList({
   /** The headings folded away, kept by the library so one button can fold or open them all. */
   folded: { has: (heading: string) => boolean };
   onFold: (heading: string) => void;
+  /** Whether a group heading is pinned to the top. */
+  pinned?: (heading: string) => boolean;
+  /** Whether headings are console names eligible for Shorten names (e.g. PlayStation -> PS1, never for Maker). */
+  shorten?: boolean;
+  /** Right-click handler on a group heading for List-mode group options. */
+  onHeadingMenu?: (heading: string, x: number, y: number) => void;
 }) {
   const { view } = useLibraryView();
   const { ticking } = useTicked([]);
@@ -176,12 +186,27 @@ export function SidebarList({
       {groups.map(([heading, entries]) => (
         <section key={heading || "all"} className="sidebar-group" aria-label={heading || undefined}>
           {heading && (
-            <button type="button" className="sidebar-heading flex w-full items-center gap-1.5 bg-transparent px-3.5 pt-2.5 pb-1 text-left text-[11px] font-semibold tracking-[0.06em] text-text-3 uppercase hover:text-strong focus-visible:text-strong focus-visible:-outline-offset-2" aria-expanded={!folded.has(heading)} onClick={() => fold(heading)}>
+            <button
+              type="button"
+              className="sidebar-heading flex w-full items-center gap-1.5 bg-transparent px-3.5 pt-2.5 pb-1 text-left text-[11px] font-semibold tracking-[0.06em] text-text-3 uppercase hover:text-strong focus-visible:text-strong focus-visible:-outline-offset-2"
+              aria-expanded={!folded.has(heading)}
+              onClick={() => fold(heading)}
+              onContextMenu={
+                onHeadingMenu
+                  ? (e) => {
+                      e.preventDefault();
+                      onHeadingMenu(heading, e.clientX, e.clientY);
+                    }
+                  : undefined
+              }
+            >
               <span className="sidebar-fold w-2.5 text-muted" aria-hidden="true">
                 {folded.has(heading) ? "+" : "–"}
               </span>
-              <span className="sidebar-heading-name min-w-0 truncate">{heading}</span>
-              <span className="sidebar-count shrink-0 font-medium tracking-normal text-muted">({entries.length})</span>
+              {view.groupIcons && <Folder size={12} className="sidebar-group-icon shrink-0 text-muted" aria-hidden="true" />}
+              <span className="sidebar-heading-name min-w-0 truncate">{shorten && view.shortNames ? shortName(heading) : heading}</span>
+              {pinned?.(heading) && <Pin size={11} className="sidebar-group-pin shrink-0 text-link" aria-hidden="true" />}
+              {view.groupCounts && <span className="sidebar-count shrink-0 font-medium tracking-normal text-muted">({entries.length})</span>}
             </button>
           )}
           {!folded.has(heading) && actions[heading]}

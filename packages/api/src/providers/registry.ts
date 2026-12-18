@@ -233,6 +233,10 @@ export function createProviders({ tokens, fetch: given }: { tokens: Record<strin
       const provider = need(ref);
       return provider.readme ? provider.readme(ref, ctxFor(ref)) : null;
     },
+    async info(ref) {
+      const provider = need(ref);
+      return provider.info ? provider.info(ref, ctxFor(ref)) : null;
+    },
     async rateLimit(ref) {
       const provider = need(ref);
       return provider.rateLimit ? provider.rateLimit(ref, ctxFor(ref)) : null;
