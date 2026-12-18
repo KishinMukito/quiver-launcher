@@ -1107,6 +1107,7 @@ export type {
   ProviderContext,
   Providers,
   ProviderTokenHelp,
+  RepositoryInfo,
   RepositoryProvider,
   RepositoryRef,
 } from "./providers";

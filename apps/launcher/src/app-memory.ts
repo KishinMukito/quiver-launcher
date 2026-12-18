@@ -39,6 +39,10 @@ export const appKey = {
   history: (slug: string) => `history|${slug}`,
   /** The newest player feedback, as the Feedback tab lists it first (feedback.tsx). */
   reviews: (slug: string) => `reviews|${slug}`,
+  /** A manually added repository's README, metadata, and releases (keyed by provider|host|repo). */
+  repoReadme: (key: string) => `repo-readme|${key}`,
+  repoInfo: (key: string) => `repo-info|${key}`,
+  repoReleases: (key: string) => `repo-releases|${key}`,
 };
 /** How much player feedback the Feedback tab lists first. */
 export const FIRST_REVIEWS = 10;

@@ -43,7 +43,7 @@ import { FiltersPanel, SidebarLayout, SidebarList } from "./library-sidebar";
 import { byWhen } from "./sidebar";
 import { GameTile, LibraryTile } from "./library-tile";
 import { closesOutside } from "./overlay";
-import { boxZoom, windowBox, zoom } from "./zoom";
+import { bottomInset, boxZoom, windowBox, zoom } from "./zoom";
 import { LibraryBackground } from "./library-background";
 import { TickArea } from "./library-ticking";
 
@@ -153,22 +153,24 @@ export function LibraryPage({
   const folded = { has: (name: string) => name !== "" && folds.all !== folds.names.has(name) };
   const fold = (name: string) => setFolds((f) => ({ ...f, names: new Set(f.names.has(name) ? [...f.names].filter((n) => n !== name) : [...f.names, name]) }));
   // One button folds every section away, or opens them all once they're all folded.
-  const foldAll = (names: string[], inSearch?: boolean) => {
+  const foldAll = (names: string[], place?: boolean | "sidebar") => {
     const all = names.length > 0 && names.every((n) => folded.has(n));
     return (
       <button
         type="button"
         className={
-          inSearch
-            ? "search-filters fold-all relative ml-1.5 -mr-[18px] inline-grid h-8 w-[26px] shrink-0 cursor-pointer place-items-center rounded-[7px] border-0 bg-transparent p-0 text-link transition-colors duration-200 hover:text-[color-mix(in_srgb,var(--link)_65%,white)] [&>svg]:size-3.5 [&>svg]:stroke-[2.75]"
-            : "tool icon-only fold-all ml-auto grid size-7 place-items-center rounded-lg p-0 text-text-2 hover:bg-raised hover:text-strong focus-visible:bg-raised focus-visible:text-strong"
+          place === true
+            ? "search-filters fold-all relative inline-grid size-7 shrink-0 cursor-pointer place-items-center rounded-[6px] border-0 bg-transparent p-0 text-link transition-colors duration-200 hover:bg-[color-mix(in_srgb,var(--accent)_14%,transparent)] hover:text-[color-mix(in_srgb,var(--link)_65%,white)] [&>svg]:size-3.5 [&>svg]:stroke-[2.5]"
+            : place === "sidebar"
+              ? "tool icon-only fold-all grid size-8 shrink-0 place-items-center rounded-lg border border-transparent p-0 text-text-2 transition-colors duration-150 hover:bg-field hover:text-strong focus-visible:bg-field focus-visible:text-strong"
+              : "tool icon-only fold-all ml-auto grid size-7 place-items-center rounded-lg p-0 text-text-2 hover:bg-raised hover:text-strong focus-visible:bg-raised focus-visible:text-strong"
         }
         aria-label={all ? t`Expand all groups` : t`Collapse all groups`}
         title={all ? t`Expand all groups` : t`Collapse all groups`}
         disabled={!names.length}
         onClick={() => setFolds({ by: groupBy, all: !all, names: new Set() })}
       >
-        {all ? <ChevronsUpDown size={16} /> : <ChevronsDownUp size={16} />}
+        {all ? <ChevronsUpDown size={place === "sidebar" ? 15 : 16} /> : <ChevronsDownUp size={place === "sidebar" ? 15 : 16} />}
       </button>
     );
   };
@@ -183,6 +185,9 @@ export function LibraryPage({
   const placeMenu = useRef<((x: number, y: number) => void) | null>(null);
   // A right-click on a group: its colour, from a menu at the pointer. Which group, by how they're grouped and its name.
   const colorMenu = useRef<((x: number, y: number) => void) | null>(null);
+  // A right-click on a sidebar group heading: pin/unpin, fold/expand all, or open Group options.
+  const sidebarGroupMenu = useRef<((x: number, y: number) => void) | null>(null);
+  const [sidebarGroup, setSidebarGroup] = useState<string | null>(null);
   // A right-click on the banners: Customise banners, which opens View options at its Banners section.
   const bannerMenu = useRef<((x: number, y: number) => void) | null>(null);
   const viewOpener = useRef<((x: number, y: number) => void) | null>(null);
@@ -647,7 +652,7 @@ export function LibraryPage({
         </>
       }
       role="group"
-      className={`tool platform-filter inline-flex h-9 items-center gap-[7px] rounded-lg border border-transparent px-3 text-[13px] font-semibold whitespace-nowrap transition-[border-color,background-color] duration-150 [&_.platform-icons]:gap-[5px] [&_.platform-icons]:text-[13px] [&_.platform-icons]:text-inherit ${
+      className={`tool platform-filter inline-flex ${sidebar ? "h-8 px-2.5" : "h-9 px-3"} items-center gap-[7px] rounded-lg border border-transparent text-[13px] font-semibold whitespace-nowrap transition-[border-color,background-color] duration-150 [&_.platform-icons]:gap-[5px] [&_.platform-icons]:text-[13px] [&_.platform-icons]:text-inherit ${
         !everywhere && elsewhere.size
           ? "on bg-[color-mix(in_srgb,var(--accent)_22%,transparent)] text-strong hover:bg-[color-mix(in_srgb,var(--accent)_28%,transparent)]"
           : "text-text-2 hover:bg-field hover:text-strong aria-expanded:bg-[color-mix(in_srgb,var(--accent)_22%,transparent)] aria-expanded:text-strong"
@@ -732,21 +737,32 @@ export function LibraryPage({
   // Always the same box, so switching Sticky search bar keeps the bar (and an open View options) mounted; off, the box lays out as if it weren't there.
   const sticky = view.stickySearch;
   const stickySentinel = useRef<HTMLDivElement>(null);
-  const [stuck, setStuck] = useState(false);
+  const stickyShade = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const sentinel = stickySentinel.current;
-    if (!sticky || !sentinel) {
-      setStuck(false);
-      return;
-    }
+    const box = stickyBox.current;
+    const shade = stickyShade.current;
+    if (!sticky || !sentinel || !box || !shade) return;
     const root = sentinel.closest("main");
-    const observer = new IntersectionObserver(
-      ([entry]) => setStuck(!entry.isIntersecting),
-      { root, threshold: 0 },
-    );
-    observer.observe(sentinel);
-    return () => observer.disconnect();
-  }, [sticky]);
+    if (!root) return;
+    let was: boolean | undefined;
+    const sync = () => {
+      // Exact pixel stick detection without IntersectionObserver or React re-render delay:
+      // sentinel sits directly above stickyBox with no gap, so box.top > sentinel.top the exact frame it pins.
+      const stuck = box.getBoundingClientRect().top > sentinel.getBoundingClientRect().top + 0.5;
+      if (stuck === was) return;
+      was = stuck;
+      shade.style.opacity = stuck ? "1" : "0";
+      box.toggleAttribute("data-stuck", stuck);
+    };
+    sync();
+    root.addEventListener("scroll", sync, { passive: true });
+    window.addEventListener("resize", sync, { passive: true });
+    return () => {
+      root.removeEventListener("scroll", sync);
+      window.removeEventListener("resize", sync);
+    };
+  }, [sticky, sidebar, panel]);
   if (!all.length && !loose.length && !collections.length)
     return (
       <div className="empty flex flex-col items-center gap-3 px-5 py-20 text-center text-muted">
@@ -891,9 +907,12 @@ export function LibraryPage({
       {showHidden}
     </span>
   );
+  const on = Object.entries(filters).filter(([key, value]) => value && applies(key)).length;
   const empty = hiddenNote ? hiddenNote : collection && !search && !filtering ? (collection.follows ? t`Nothing in this playlist.` : t`No apps in this playlist yet. Add some from each app's menu, or edit its filters.`) : t`Nothing here.`;
   if (sidebar && page) {
     // Under headings by console, or by when they were played or added; else one list.
+    const pinnedNow = new Set(settings.pinnedGroups ?? []);
+    const isSidebarPinned = (heading: string) => Boolean(groupBy && heading !== LOOSE && pinnedNow.has(`${groupBy}:${heading}`));
     const groups: [string, Entry[]][] = groupBy
       ? sections(items, groupBy, { names: consoleNames, makers, status: statusOf })
       : sort === "played"
@@ -903,8 +922,18 @@ export function LibraryPage({
           : items.length
             ? [["", items]]
             : [];
+    if (groupBy && pinnedNow.size) groups.sort((a, b) => Number(isSidebarPinned(b[0])) - Number(isSidebarPinned(a[0])));
     if (loose.length && tab === "all" && !search && !filtering) groups.push([LOOSE, loose]);
     const listed = groups.flatMap(([, entries]) => entries);
+    const groupHeadings = groups.map(([heading]) => heading).filter(Boolean);
+    const tabTotal =
+      candidates.filter(({ entry, item }) => inTab(entry, item) && (everywhere || installs[entry.id] || forPlatforms(entry, platforms))).length +
+      (loose.length && tab === "all" ? loose.length : 0);
+    const isNarrowed = Boolean(search.trim() || filtering);
+    const countText =
+      isNarrowed && listed.length !== tabTotal
+        ? `${listed.length} / ${tabTotal}`
+        : plural(listed.length, { one: "# app", other: "# apps" });
     const open = listed.find((e) => e.id === selected) ?? listed[0];
     const installedOnly = filters.installed === "yes";
     return (
@@ -912,9 +941,9 @@ export function LibraryPage({
       <SidebarLayout
         side={
           <>
-            <div className="sidebar-top flex flex-col gap-2 border-b border-line px-3 pt-3 pb-2.5">
+            <div className="sidebar-top @container/sidebar-top flex flex-col gap-2 border-b border-line px-3 pt-2.5 pb-2.5">
               <div className="sidebar-row-tools flex items-center gap-1.5">
-                <span className="quiet-select sidebar-show relative inline-flex h-[34px] min-w-0 flex-1 items-center">
+                <span className="quiet-select sidebar-show relative inline-flex h-[32px] min-w-0 flex-1 items-center">
                   <select className="h-full w-full cursor-pointer appearance-none rounded-lg border border-line bg-panel pr-7 pl-2.5 text-sm font-medium text-ellipsis text-strong [field-sizing:fixed] hover:bg-panel focus-visible:bg-panel" aria-label={t({ message: "Show", comment: "Picks which library tab or playlist the sidebar lists" })} value={collection || tabs.some(([key]) => key === tab) ? tab : "all"} onChange={(e) => setTab(e.target.value)}>
                     {tabs.map(([key, name]) => (
                       <option key={key} value={key}>
@@ -927,62 +956,88 @@ export function LibraryPage({
                 {playlistMenu}
                 {addPlaylist}
                 {/* The way back to a grid or a list. */}
-                <Popover label={t({ message: "Library look", comment: "The library's button, and the window it opens, for how the library looks: as Settings' Library look" })} icon={<SlidersHorizontal size={17} />} role="group" panel="view-panel" sheet={t({ message: "Library look", comment: "The library's button, and the window it opens, for how the library looks: as Settings' Library look" })} sheetBeside=".library-sidebar" sheetIcon={<SlidersHorizontal size={16} aria-hidden="true" />} opener={viewOpener} reopen={viewReopen}>
+                <Popover label={t({ message: "Library look", comment: "The library's button, and the window it opens, for how the library looks: as Settings' Library look" })} icon={<SlidersHorizontal size={16} />} role="group" panel="view-panel" sheet={t({ message: "Library look", comment: "The library's button, and the window it opens, for how the library looks: as Settings' Library look" })} sheetBeside=".library-sidebar" sheetIcon={<SlidersHorizontal size={16} aria-hidden="true" />} opener={viewOpener} reopen={viewReopen}>
                   {() => <ViewOptions />}
                 </Popover>
               </div>
-              <div className="sidebar-row-tools page-tools flex items-center gap-1.5">
-                <label className="search library-search sidebar-search flex h-9 min-w-0 flex-1 items-center gap-[7px] rounded-lg border border-line bg-field pr-2 pl-[11px] text-text-2 transition-colors duration-150 hover:bg-field-hover focus-within:bg-[color-mix(in_srgb,var(--accent)_12%,var(--field))]">
-                  <Search size={15} />
+              {/* Dedicated full-width Search + Funnel row when narrow; merges with quick toggles when dragged wide. */}
+              <div className="sidebar-search-bar flex flex-col gap-1.5 @min-[460px]/sidebar-top:flex-row @min-[460px]/sidebar-top:items-center">
+                <label
+                  className={`search library-search sidebar-search flex h-9 w-full min-w-0 items-center gap-2 rounded-lg border border-line pr-1 pl-2.5 text-text-2 transition-colors duration-150 @min-[460px]/sidebar-top:w-auto @min-[460px]/sidebar-top:flex-1 ${
+                    search
+                      ? "bg-[color-mix(in_srgb,var(--accent)_12%,var(--field))]"
+                      : "bg-field hover:bg-field-hover focus-within:bg-[color-mix(in_srgb,var(--accent)_12%,var(--field))]"
+                  }`}
+                  onPointerDown={(e) => void ((e.target as Element).closest("button") && e.preventDefault())}
+                >
+                  <Search size={15} className="shrink-0" />
                   <input className="h-full min-w-0 flex-1 border-0 bg-transparent text-[13px] text-fg outline-0 placeholder:text-text-2/80" aria-label={t`Search your library`} placeholder={t({ message: "Search", comment: "Placeholder of the library's search field" })} value={search} onChange={(e) => setSearch(e.target.value)} />
                   {search && (
                     <button type="button" className="search-clear grid size-[22px] shrink-0 place-items-center rounded-full text-muted hover:bg-field hover:text-strong focus-visible:bg-field focus-visible:text-strong" aria-label={t`Clear search`} onClick={() => setSearch("")}>
                       <X size={13} />
                     </button>
                   )}
+                  <GroupBySelect inSearch compact />
+                  <button
+                    type="button"
+                    className={`search-filters${filtersOpen || filtering ? " on filled" : ""} relative inline-grid size-7 shrink-0 cursor-pointer place-items-center rounded-[6px] border-0 bg-transparent p-0 text-text-3 transition-colors duration-200 hover:text-strong [&>svg]:transition-[color,fill] [&>svg]:duration-200 ${
+                      filtersOpen || filtering
+                        ? "[&>svg]:fill-current [&>svg]:text-link hover:[&>svg]:text-[color-mix(in_srgb,var(--link)_65%,white)]"
+                        : "[&>svg]:fill-[color-mix(in_srgb,var(--text-3)_22%,transparent)] [&>svg]:text-[color-mix(in_srgb,var(--text-3)_60%,transparent)] hover:[&>svg]:text-strong"
+                    }`}
+                    aria-label={t`Filters`}
+                    title={t`Filters`}
+                    aria-expanded={filtersOpen}
+                    aria-controls="library-filters"
+                    onClick={() => setFiltersOpen(!filtersOpen)}
+                  >
+                    <Filter size={15} />
+                    {filtering && on > 0 && (
+                      <span className="tool-count absolute -top-1 -right-1 inline-grid h-4 min-w-4 place-items-center rounded-full bg-accent px-1 text-[10px] leading-none font-bold text-on-accent">
+                        {on}
+                      </span>
+                    )}
+                  </button>
                 </label>
-                <button
-                  className={`tool icon-only inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-transparent p-0 text-[13px] font-semibold whitespace-nowrap transition-colors duration-150 ${
-                    sort === "played"
-                      ? "on bg-[color-mix(in_srgb,var(--accent)_22%,transparent)] text-strong hover:bg-[color-mix(in_srgb,var(--accent)_28%,transparent)]"
-                      : "text-text-2 hover:bg-field hover:text-strong"
-                  }`}
-                  aria-pressed={sort === "played"}
-                  aria-label={t`Recently played first`}
-                  title={sort === "played" ? t`Recently played first (press for A to Z)` : t`Recently played first`}
-                  // A to Z by the name the sidebar shows.
-                  onClick={() => setSort(sort === "played" ? (view.nameOrder === "game" ? "game" : "name") : "played")}
-                >
-                  <Clock size={16} />
-                </button>
-                <button
-                  className={`tool icon-only inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-transparent p-0 text-[13px] font-semibold whitespace-nowrap transition-colors duration-150 ${
-                    installedOnly
-                      ? "on bg-[color-mix(in_srgb,var(--accent)_22%,transparent)] text-strong hover:bg-[color-mix(in_srgb,var(--accent)_28%,transparent)]"
-                      : "text-text-2 hover:bg-field hover:text-strong"
-                  }`}
-                  aria-pressed={installedOnly}
-                  aria-label={t`Installed only`}
-                  title={t`Installed only`}
-                  onClick={() => setFilters({ ...filters, installed: installedOnly ? undefined : "yes" })}
-                >
-                  <HardDrive size={16} />
-                </button>
-                {platformMenu}
-                <button
-                  className={`tool icon-only inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-transparent p-0 text-[13px] font-semibold whitespace-nowrap transition-colors duration-150 ${
-                    filtersOpen || filtering
-                      ? "on bg-[color-mix(in_srgb,var(--accent)_22%,transparent)] text-strong hover:bg-[color-mix(in_srgb,var(--accent)_28%,transparent)]"
-                      : "text-text-2 hover:bg-field hover:text-strong"
-                  }`}
-                  aria-label={t`Filters`}
-                  title={t`Filters`}
-                  aria-expanded={filtersOpen}
-                  aria-controls="library-filters"
-                  onClick={() => setFiltersOpen(!filtersOpen)}
-                >
-                  <SlidersHorizontal size={16} />
-                </button>
+                <div className="sidebar-row-tools page-tools flex items-center gap-1 @min-[460px]/sidebar-top:shrink-0">
+                  <button
+                    className={`tool icon-only inline-flex size-8 shrink-0 items-center justify-center rounded-lg border border-transparent p-0 text-[13px] font-semibold whitespace-nowrap transition-colors duration-150 ${
+                      sort === "played"
+                        ? "on bg-[color-mix(in_srgb,var(--accent)_22%,transparent)] text-strong hover:bg-[color-mix(in_srgb,var(--accent)_28%,transparent)]"
+                        : "text-text-2 hover:bg-field hover:text-strong"
+                    }`}
+                    aria-pressed={sort === "played"}
+                    aria-label={t`Recently played first`}
+                    title={sort === "played" ? t`Recently played first (press for A to Z)` : t`Recently played first`}
+                    // A to Z by the name the sidebar shows.
+                    onClick={() => setSort(sort === "played" ? (view.nameOrder === "game" ? "game" : "name") : "played")}
+                  >
+                    <Clock size={15} />
+                  </button>
+                  <button
+                    className={`tool icon-only inline-flex size-8 shrink-0 items-center justify-center rounded-lg border border-transparent p-0 text-[13px] font-semibold whitespace-nowrap transition-colors duration-150 ${
+                      installedOnly
+                        ? "on bg-[color-mix(in_srgb,var(--accent)_22%,transparent)] text-strong hover:bg-[color-mix(in_srgb,var(--accent)_28%,transparent)]"
+                        : "text-text-2 hover:bg-field hover:text-strong"
+                    }`}
+                    aria-pressed={installedOnly}
+                    aria-label={t`Installed only`}
+                    title={t`Installed only`}
+                    onClick={() => setFilters({ ...filters, installed: installedOnly ? undefined : "yes" })}
+                  >
+                    <HardDrive size={15} />
+                  </button>
+                  {platformMenu}
+                  <span className="sidebar-quick-meta ml-auto flex items-center gap-1 pl-1">
+                    <span
+                      className="sidebar-total text-[11px] font-medium whitespace-nowrap text-muted tabular-nums"
+                      title={isNarrowed && listed.length !== tabTotal ? t`Showing ${listed.length} of ${tabTotal}` : undefined}
+                    >
+                      {countText}
+                    </span>
+                    {groupHeadings.length > 0 && foldAll(groupHeadings, "sidebar")}
+                  </span>
+                </div>
               </div>
               {/* The filters on, each removable, while the panel is away. */}
               {filtering && !filtersOpen && (
@@ -1015,16 +1070,6 @@ export function LibraryPage({
                       <ChevronDown size={14} className="pointer-events-none absolute right-[9px] text-muted" aria-hidden="true" />
                     </span>
                   </div>
-                  <div className="filter-bar sidebar-filters-foot sidebar-sections m-0 flex flex-wrap items-center gap-2.5">
-                    {/* Expand/Collapse groups beside the heading, where it fits beside any grouping's name however narrow the list. */}
-                    <span className="sidebar-sections-head -mt-1.5 -mr-1 -mb-1 flex basis-full items-center justify-between">
-                      <span className="view-label text-[11px] font-semibold tracking-[0.06em] text-text-3 uppercase">
-                        <Trans comment="Label of how the library is split into sections (by console, say)">Sections</Trans>
-                      </span>
-                      {foldAll(groups.map(([heading]) => heading).filter(Boolean))}
-                    </span>
-                    <GroupBySelect />
-                  </div>
                   <div className="filter-bar sidebar-filters-foot m-0 flex flex-wrap items-center gap-2.5">
                     {/* A playlist of whatever matches these filters, now and later. */}
                     <button type="button" className="save-playlist inline-flex h-[30px] items-center gap-1.5 rounded-full border border-accent px-3 text-[13px] font-medium text-link hover:bg-accent-soft focus-visible:bg-accent-soft disabled:cursor-default disabled:opacity-50" disabled={!toSave && !search.trim()} onClick={savePlaylist}>
@@ -1041,7 +1086,84 @@ export function LibraryPage({
               {/* No line for the apps for other platforms: the platforms' menu says how many, by each. */}
               {notes}
             </div>
-            {listed.length ? <SidebarList groups={groups} folded={folded} onFold={fold} selected={open?.id} onSelect={(e) => (setSelected(e.id), pageArea().scrollTo(0, 0))} actions={{ [LOOSE]: addAll("sidebar-group-action flex min-h-[30px] w-full items-center gap-[9px] bg-transparent py-[3px] pr-3.5 pl-6 text-left text-[13px] font-medium text-link hover:bg-panel focus-visible:bg-panel", t`Add all to library`) }} withMenu={(e) => inLibrary.has(e.id)} /> : <p className="sidebar-empty muted flex-1 px-4 py-5 text-[13px] text-muted">{empty}</p>}
+            {listed.length ? (
+              <SidebarList
+                groups={groups}
+                folded={folded}
+                onFold={fold}
+                selected={open?.id}
+                onSelect={(e) => (setSelected(e.id), pageArea().scrollTo(0, 0))}
+                actions={{ [LOOSE]: addAll("sidebar-group-action flex min-h-[30px] w-full items-center gap-[9px] bg-transparent py-[3px] pr-3.5 pl-6 text-left text-[13px] font-medium text-link hover:bg-panel focus-visible:bg-panel", t`Add all to library`) }}
+                withMenu={(e) => inLibrary.has(e.id)}
+                pinned={isSidebarPinned}
+                shorten={groupBy === "console"}
+                onHeadingMenu={(heading, x, y) => {
+                  setSidebarGroup(heading);
+                  sidebarGroupMenu.current?.(x, y);
+                }}
+              />
+            ) : (
+              <p className="sidebar-empty muted flex-1 px-4 py-5 text-[13px] text-muted">{empty}</p>
+            )}
+            <Popover
+              label={t({ message: "Group options", comment: "Title at the top of a library group's right-click menu" })}
+              icon={null}
+              role="menu"
+              opener={sidebarGroupMenu}
+              panel="group-color-menu"
+              bare
+            >
+              {(close) => {
+                const allFolded = groupHeadings.length > 0 && groupHeadings.every((n) => folded.has(n));
+                const canPin = Boolean(groupBy && sidebarGroup && sidebarGroup !== LOOSE);
+                const pinKey = canPin ? `${groupBy}:${sidebarGroup}` : null;
+                const isPinnedNow = Boolean(pinKey && pinnedNow.has(pinKey));
+                return [
+                  <div key="title" className="menu-title flex items-center gap-1.5 px-2.5 pt-1.5 pb-1 text-[11px] font-[650] tracking-[0.05em] whitespace-nowrap text-muted uppercase" aria-hidden="true">
+                    {t({ message: "Group options", comment: "Title at the top of a library group's right-click menu" })}
+                  </div>,
+                  <hr key="title-divider" className="menu-divider my-1 w-full border-0 border-t border-line" />,
+                  ...(pinKey
+                    ? [
+                        <button
+                          key="pin"
+                          className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] whitespace-nowrap"
+                          role="menuitem"
+                          onClick={() => (close(), pinGroup(pinKey))}
+                        >
+                          <Pin size={15} className={isPinnedNow ? "text-link" : undefined} aria-hidden="true" />
+                          {isPinnedNow
+                            ? t({ message: "Unpin group", comment: "Menu from a right-click on a library group: stops pinning it to the top" })
+                            : t({ message: "Pin group to top", comment: "Menu from a right-click on a library group: pins it to the top of the list" })}
+                        </button>,
+                      ]
+                    : []),
+                  ...(groupHeadings.length > 0
+                    ? [
+                        <button
+                          key="fold-all"
+                          className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] whitespace-nowrap"
+                          role="menuitem"
+                          onClick={() => (close(), setFolds({ by: groupBy, all: !allFolded, names: new Set() }))}
+                        >
+                          {allFolded ? <ChevronsUpDown size={15} aria-hidden="true" /> : <ChevronsDownUp size={15} aria-hidden="true" />}
+                          {allFolded ? t`Expand all groups` : t`Collapse all groups`}
+                        </button>,
+                      ]
+                    : []),
+                  <hr key="divider" className="menu-divider my-1 w-full border-0 border-t border-line" />,
+                  <button
+                    key="group-options"
+                    className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-[13px] whitespace-nowrap"
+                    role="menuitem"
+                    onClick={() => (close(), document.querySelector<HTMLElement>(".sidebar-search .search-groups")?.click())}
+                  >
+                    <Folder size={15} aria-hidden="true" />
+                    {t({ message: "Show group options", comment: "Menu from a right-click on a library group: opens the Group by menu" })}
+                  </button>,
+                ];
+              }}
+            </Popover>
             <div className="sidebar-foot flex min-h-[var(--pad-hints,0px)] items-center gap-1.5 border-t border-line px-2.5 py-2">
               <button type="button" className="sidebar-add inline-flex flex-1 items-center justify-center gap-[7px] rounded-lg bg-transparent px-2 py-[7px] text-[13px] font-medium text-text-2 hover:bg-panel hover:text-strong focus-visible:bg-panel focus-visible:text-strong" onClick={onAdd}>
                 <Plus size={15} /> <Trans>Add an app</Trans>
@@ -1156,23 +1278,22 @@ export function LibraryPage({
       </div>
     );
   };
-  const on = Object.entries(filters).filter(([key, value]) => value && applies(key)).length;
   // An empty library over apps still installed here: their section says it all.
   const nothing = items.length === 0 && !(loose.length && tab === "all" && !search && !filtering);
   const stickyWrap = (children: ReactNode) => (
     <>
-      {sticky && <div ref={stickySentinel} className="pointer-events-none h-px w-full" aria-hidden="true" />}
+      {sticky && <div ref={stickySentinel} className="pointer-events-none -mt-4 h-0 w-full" aria-hidden="true" />}
       <div
         ref={stickyBox}
         data-sticky-bar={sticky ? "0" : undefined}
-        data-stuck={sticky && stuck ? "" : undefined}
-        className={sticky ? "library-sticky sticky -top-7 z-[6] -mt-4 pt-4 [container-type:scroll-state] [@media(max-height:520px)]:relative [@media(max-height:520px)]:top-auto" : "library-unstuck contents"}
+        className={sticky ? "library-sticky sticky -top-7 z-[6] pt-4 [container-type:scroll-state] [@media(max-height:520px)]:relative [@media(max-height:520px)]:top-auto" : "library-unstuck contents"}
       >
         {sticky && (
           <div
-            className={`library-sticky-shade pointer-events-none absolute -top-[60px] -bottom-3 -z-10 bg-bg transition-opacity duration-150 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-6 after:bg-gradient-to-b after:from-bg after:to-transparent after:content-[''] ${
-              stuck ? "opacity-100" : "opacity-0"
-            } ${panel ? "-right-[var(--gutter)] -left-4" : "-inset-x-[var(--gutter)]"}`}
+            ref={stickyShade}
+            className={`library-sticky-shade pointer-events-none absolute -top-[60px] -bottom-3 -z-10 bg-bg opacity-0 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-6 after:bg-gradient-to-b after:from-bg after:to-transparent after:content-[''] ${
+              panel ? "-right-[var(--gutter)] -left-4" : "-inset-x-[var(--gutter)]"
+            }`}
             aria-hidden="true"
           />
         )}
@@ -1305,7 +1426,7 @@ export function LibraryPage({
             </button>
           </div>
           {/* The search under the tabs, centred and larger, so it's seen first; the tools on its row, at its right (app.css). */}
-          <div className={`search-row flex items-center justify-center gap-2.5${view.searchSize === 0 ? " -mb-1" : view.searchSize === 2 ? " py-1.5" : ""}`}>
+          <div className={`search-row flex items-center ${view.searchAlign === "left" ? "justify-start" : "justify-center"} gap-2.5${view.searchSize === 0 ? " -mb-1" : view.searchSize === 2 ? " py-1.5" : ""}`}>
             {/* A click on one of its buttons (Groups, Filters…) leaves the focus where it was: the search tinted only while you type in it (app.css). */}
             <label
               className={`search library-search flex items-center gap-2.5 rounded-lg border pr-2.5 pl-[15px] text-text-2 ${
@@ -1347,7 +1468,7 @@ export function LibraryPage({
               {/* Before it, only while there are groups: fold them all, or open them all. */}
               {/* With groups on: fold them all, then how they're grouped, in a word, by Group by's icon, all on one faint blue box (app.css). */}
               {view.layout === "row" ? null : shelvesBy ? (
-                <span className="group-cluster -mr-1 inline-flex h-8 shrink-0 items-center gap-0 self-center rounded-lg bg-[color-mix(in_srgb,var(--accent)_7%,transparent)] px-0.5 transition-colors duration-150 hover:bg-[color-mix(in_srgb,var(--accent)_15%,transparent)]">
+                <span className="group-cluster -mr-1 inline-flex h-8 shrink-0 items-center gap-0.5 self-center rounded-lg bg-[color-mix(in_srgb,var(--accent)_7%,transparent)] px-1 transition-colors duration-150 hover:bg-[color-mix(in_srgb,var(--accent)_15%,transparent)]">
                   {foldAll(shelves.map(([name]) => name), true)}
                   <GroupBySelect grid inSearch />
                 </span>
@@ -1526,7 +1647,7 @@ export function LibraryPage({
                     onBlur={(e) => e.currentTarget.closest("section")?.removeAttribute("data-lit")}
                   >
                     {view.groupIcons && <Folder size={17} className="section-icon shrink-0 transform-none! text-muted" aria-hidden="true" />}
-                    {view.shortNames ? shortName(name) : name}
+                    {shelvesBy === "console" && view.shortNames ? shortName(name) : name}
                     {view.groupCounts && <span className="section-count inline-grid h-[22px] min-w-[22px] place-items-center rounded-full bg-[color-mix(in_srgb,var(--strong)_10%,transparent)] px-1.5 text-xs leading-none font-[650] text-text-2">{entries.length}</span>}
                     <ChevronDown size={18} className={`text-muted transition-transform duration-150 ${isFolded ? "-rotate-90" : ""}`} aria-hidden="true" />
                   </button>
@@ -2636,30 +2757,65 @@ export function Popover({
   }, [opened, at?.point && at, at?.keys]); // eslint-disable-line react-hooks/exhaustive-deps
   // Placed again (under its button, above it, kept inside the window): a controller's focus box in it goes with it.
   useEffect(() => void (at && haloMoved()), [at]);
-  // Kept inside the window, before it's seen: a panel wider than what's beside its button (View, on a phone) went off the edge.
+  const isCardMenu = Boolean(panelClass?.includes("card-menu-panel"));
+  const isViewPanel = Boolean(panelClass?.includes("view-panel"));
+  // Kept inside the window and above the controller hint bar, before it's seen and whenever its height changes (e.g. More unfolding).
   useLayoutEffect(() => {
     const p = panel.current;
     if (!at || !p || sheet) return;
-    // In a box's pixels (zoom.ts).
-    const [z, box] = [boxZoom(), windowBox()];
-    const room = box.width - 16;
-    if (p.getBoundingClientRect().width > room) p.style.width = `${room / z}px`;
-    const r = p.getBoundingClientRect();
-    const shift = r.left < 8 ? 8 - r.left : r.right > box.width - 8 ? box.width - 8 - r.right : 0;
-    // Its left set outright: no centring on its button left over (align "center"), or that half its width put it out again.
-    if (shift) Object.assign(p.style, { left: `${(r.left + shift) / z}px`, right: "auto", transform: "none" });
-    // Cut short under its button (a game's ports under a card low in the window), with more room above it: above it.
-    // With hardly room either way (a card as tall as a phone's screen): over the button, as much as fits in the window.
-    const b = button.current?.getBoundingClientRect();
-    if (at.point || up || at.above !== undefined || at.over !== undefined || !b || (p.scrollHeight <= p.clientHeight + 1 && r.bottom <= box.height - 8)) return;
-    const [below, above, tall] = [box.height - b.bottom - 14, b.top - 14, p.scrollHeight * z];
-    if (Math.max(below, above) < Math.min(tall, 240)) open(Boolean(at.keys), { over: Math.max(8, Math.min(b.top, box.height - tall - 8)) / z });
-    else if (above > below) open(Boolean(at.keys), { above: true });
-  }, [at]); // eslint-disable-line react-hooks/exhaustive-deps
+    const clamp = () => {
+      // In a box's pixels (zoom.ts).
+      const [z, box] = [boxZoom(), windowBox()];
+      const bottom = box.height - bottomInset() - 8;
+      const room = box.width - 16;
+      if (p.getBoundingClientRect().width > room) p.style.width = `${room / z}px`;
+      const r = p.getBoundingClientRect();
+      const shift = r.left < 8 ? 8 - r.left : r.right > box.width - 8 ? box.width - 8 - r.right : 0;
+      // Its left set outright: no centring on its button left over (align "center"), or that half its width put it out again.
+      if (shift) Object.assign(p.style, { left: `${(r.left + shift) / z}px`, right: "auto", transform: "none" });
+      const rv = p.getBoundingClientRect();
+      if (at.point) {
+        const nextTop = Math.max(8, Math.min(at.top * z, bottom - rv.height)) / z;
+        if (Math.abs(rv.top / z - nextTop) > 0.5) {
+          Object.assign(p.style, { top: `${nextTop}px`, bottom: "auto" });
+          haloMoved();
+        }
+        return;
+      }
+      if (isCardMenu && !up) {
+        const b = button.current?.getBoundingClientRect();
+        if (rv.bottom > bottom) {
+          if (at.above === undefined && at.over === undefined && b && b.top - 14 >= rv.height && b.top - 14 > bottom - b.bottom - 6) {
+            open(Boolean(at.keys), { above: true });
+            return;
+          }
+          const nextTop = Math.max(8, bottom - rv.height) / z;
+          if (Math.abs(rv.top / z - nextTop) > 0.5) {
+            Object.assign(p.style, { top: `${nextTop}px`, bottom: "auto" });
+            haloMoved();
+          }
+        } else if (rv.top < 8) {
+          Object.assign(p.style, { top: `${8 / z}px`, bottom: "auto" });
+          haloMoved();
+        }
+        return;
+      }
+      // Cut short under its button (a game's ports under a card low in the window), with more room above it: above it.
+      // With hardly room either way (a card as tall as a phone's screen): over the button, as much as fits in the window.
+      const b = button.current?.getBoundingClientRect();
+      if (up || at.above !== undefined || at.over !== undefined || !b || (p.scrollHeight <= p.clientHeight + 1 && rv.bottom <= bottom)) return;
+      const [below, above, tall] = [bottom - b.bottom - 6, b.top - 14, p.scrollHeight * z];
+      if (Math.max(below, above) < Math.min(tall, 240)) open(Boolean(at.keys), { over: Math.max(8, Math.min(b.top, bottom - tall)) / z });
+      else if (above > below) open(Boolean(at.keys), { above: true });
+    };
+    clamp();
+    if (!at.point && !isCardMenu) return;
+    const sized = typeof ResizeObserver !== "undefined" ? new ResizeObserver(clamp) : undefined;
+    sized?.observe(p);
+    return () => sized?.disconnect();
+  }, [at, isCardMenu, sheet, up]); // eslint-disable-line react-hooks/exhaustive-deps
   // Library look's window, its Grid, List or Single row picked: kept where it was (library-view.tsx's keepViewOpen).
   const pin = sheet && reopen?.pin ? reopen.pin : null;
-  const isCardMenu = Boolean(panelClass?.includes("card-menu-panel"));
-  const isViewPanel = Boolean(panelClass?.includes("view-panel"));
   const buttonClass =
     className === "menu-button"
       ? "menu-button inline-flex items-center justify-center rounded-full p-1.5 text-muted hover:bg-panel hover:text-strong aria-expanded:bg-panel aria-expanded:text-strong in-[.panel-heading]:mr-1 in-[.panel-tab]:mr-1 in-[.panel-tab]:shrink-0 in-[.playlists]:border in-[.playlists]:border-transparent in-[.sidebar-row-tools]:size-[30px] in-[.sidebar-row-tools]:shrink-0"
@@ -2718,7 +2874,7 @@ export function Popover({
                 ? // No wider than the window (a phone's is narrower than the panel would be) and clear of its system bars: Android's navigation bar is at a side in landscape.
                   { left: "auto", right: "calc(12px + env(safe-area-inset-right, 0px))", top: "50%", transform: "translateY(-50%)", maxWidth: `calc(${window.innerWidth / zoom()}px - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px))`, maxHeight: `calc(${window.innerHeight / zoom()}px - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px))`, overflowY: "auto" }
                 : at.point
-                ? { left: Math.max(8, Math.min(at.left, at.left + at.right - 230)), top: Math.max(8, Math.min(at.top, at.top + at.bottom - 380)) }
+                ? { left: Math.max(8, at.left), top: Math.max(8, at.top) }
                 : up
                   ? { left: Math.max(8, at.left - 200), bottom: at.bottom }
                   : at.above !== undefined

@@ -69,6 +69,8 @@ msgid "{0, plural, one {# app stays at the top of the apps folder} other {# apps
 msgstr "{0, plural, other {앱 #개가 앱 폴더 최상위에 남아 있습니다}}"
 
 #. placeholder {0}: f.apps.length
+#. placeholder {0}: listed.length
+#: ../../apps/launcher/src/library.tsx
 #: ../../apps/launcher/src/settings-page.tsx
 msgid "{0, plural, one {# app} other {# apps}}"
 msgstr "{0, plural, other {앱 #개}}"
@@ -116,6 +118,11 @@ msgstr "{0, plural, other {파일 #개}}"
 #. placeholder {0}: apps.length
 #: ../../apps/launcher/src/tv/views/Playlists.tsx
 msgid "{0, plural, one {# game} other {# games}}"
+msgstr ""
+
+#. placeholder {0}: installedSize.sampleCount
+#: ../ui/src/app-details.tsx
+msgid "{0, plural, one {# install} other {# installs}}"
 msgstr ""
 
 #. placeholder {0}: unsorted.length
@@ -282,6 +289,11 @@ msgstr ""
 msgid "{0} also needs these mods to run:"
 msgstr ""
 
+#. placeholder {0}: formatByteSize(downloadBytes)
+#: ../ui/src/app-details.tsx
+msgid "{0} download"
+msgstr ""
+
 #. placeholder {0}: space(free)
 #. placeholder {0}: space(state.free)
 #: ../../apps/launcher/src/settings-page.tsx
@@ -321,6 +333,11 @@ msgstr "{1}개 중 {0}"
 msgid "{0} of {1} used"
 msgstr ""
 
+#. placeholder {0}: repoStats.totalDownloads.toLocaleString(i18n.locale)
+#: ../ui/src/app-details.tsx
+msgid "{0} total downloads across releases"
+msgstr ""
+
 #. placeholder {0}: mine.projectName
 #: ../../apps/launcher/src/library-tile.tsx
 msgid "{0}'s page"
@@ -334,6 +351,10 @@ msgstr "{active, plural, other {#개 다운로드 중, {percent}%}}"
 #: ../../apps/launcher/src/tv/views/TabStrip.tsx
 msgid "{active, plural, one {# downloading} other {# downloading}}"
 msgstr "{active, plural, other {#개 다운로드 중}}"
+
+#: ../ui/src/app-details.tsx
+msgid "{activePlayers90d, plural, one {# active player on Quiver Launcher in the last 90 days} other {# active players on Quiver Launcher in the last 90 days}}"
+msgstr ""
 
 #: ../../apps/launcher/src/game-report-prompt.tsx
 msgid "{app} closed right after starting"
@@ -1097,18 +1118,24 @@ msgstr "{runs, plural, other {#명 아주 잘 실행됨}}"
 msgid "{runs, plural, one {# runs great} other {# runs great}}"
 msgstr "{runs, plural, other {#명 아주 잘 실행됨}}"
 
+#. A file or install size in gigabytes
 #. A file's size in gigabytes
 #: ../../apps/launcher/src/downloads.ts
+#: ../ui/src/app-details.tsx
 msgid "{size} GB"
 msgstr "{size} GB"
 
+#. A file or install size in kilobytes
 #. A file's size in kilobytes
 #: ../../apps/launcher/src/downloads.ts
+#: ../ui/src/app-details.tsx
 msgid "{size} KB"
 msgstr "{size} KB"
 
+#. A file or install size in megabytes
 #. A file's size in megabytes
 #: ../../apps/launcher/src/downloads.ts
+#: ../ui/src/app-details.tsx
 msgid "{size} MB"
 msgstr "{size} MB"
 
@@ -1287,6 +1314,10 @@ msgstr "<0>*</0>는 아무 텍스트, <1>?</1>는 한 글자이며 이름 전체
 #: ../../apps/launcher/src/release-files.tsx
 msgid "<0>/…/</0> is a regular expression: <1>/^game-(win|linux)/</1>"
 msgstr "<0>/…/</0>는 정규식이에요: <1>/^game-(win|linux)/</1>"
+
+#: ../ui/src/app-details.tsx
+msgid "0 KB"
+msgstr ""
 
 #. Library view option, Banners: how many slides
 #: ../../apps/launcher/src/view.ts
@@ -1707,11 +1738,6 @@ msgstr "게임 폴더 추가…"
 msgid "Add your own app"
 msgstr "내 앱 추가"
 
-#. placeholder {0}: relativeTime(item.addedAt)
-#: ../../apps/launcher/src/app-page-kpi.tsx
-msgid "Added {0}"
-msgstr ""
-
 #: ../../apps/launcher/src/custom.ts
 msgid "Added from {site}. Quiver hasn't checked this app."
 msgstr "{site}에서 추가됨. Quiver에서 확인하지 않은 앱이에요."
@@ -1763,8 +1789,8 @@ msgid "AI label"
 msgstr "AI 표시"
 
 #: ../../apps/launcher/src/App.tsx
-#: ../../apps/launcher/src/detail.tsx
 #: ../../apps/launcher/src/library.tsx
+#: ../ui/src/app-details.tsx
 msgid "AI use"
 msgstr "AI 사용"
 
@@ -2000,11 +2026,11 @@ msgstr "앱"
 msgid "App {looked} of {of}"
 msgstr "앱 {of}개 중 {looked}번째"
 
-#: ../../apps/launcher/src/detail.tsx
+#: ../ui/src/app-details.tsx
 msgid "App details"
 msgstr "앱 세부 정보"
 
-#: ../../apps/launcher/src/detail.tsx
+#: ../ui/src/app-details.tsx
 msgid "APP DETAILS"
 msgstr "앱 세부 정보"
 
@@ -2036,10 +2062,6 @@ msgstr "앱 페이지"
 #: ../../apps/launcher/src/App.tsx
 msgid "App sections"
 msgstr "앱 섹션"
-
-#: ../../apps/launcher/src/app-page-kpi.tsx
-msgid "App summary"
-msgstr ""
 
 #: ../../apps/launcher/src/app-updates.tsx
 msgid "App updates"
@@ -2197,6 +2219,10 @@ msgstr "압축 파일(tar.gz, zip…), 압축 해제"
 msgid "Archive apps"
 msgstr ""
 
+#: ../ui/src/app-details.tsx
+msgid "Archived"
+msgstr ""
+
 #: ../../apps/launcher/src/own.tsx
 msgid "Artwork and consoles from the game"
 msgstr "게임의 아트워크와 콘솔"
@@ -2300,10 +2326,6 @@ msgstr "사용 가능"
 #: ../../apps/launcher/src/library-tile.tsx
 msgid "Available {availableLabel}"
 msgstr "사용 가능: {availableLabel}"
-
-#: ../../apps/launcher/src/app-page-kpi.tsx
-msgid "Available to install"
-msgstr ""
 
 #. Controller hint: what Back does, closing or going back
 #. Controller hint: what Back does, closing or going back
@@ -2453,10 +2475,6 @@ msgstr ""
 #: ../../apps/launcher/src/feedback.tsx
 msgid "Be the first to say how it went."
 msgstr "어땠는지 처음으로 알려 주세요."
-
-#: ../../apps/launcher/src/app-page-kpi.tsx
-msgid "Be the first to share"
-msgstr ""
 
 #. Why a save backup was made: it holds what was there before another backup was put back
 #. Why a save backup was made: it holds what was there before another backup was put back
@@ -2664,6 +2682,7 @@ msgstr ""
 msgid "Buttons that close a game"
 msgstr "게임을 닫는 버튼"
 
+#. Before a developer's name in the app hero
 #. Before a developer's name in the app hero
 #: ../../apps/launcher/src/App.tsx
 msgid "by"
@@ -3021,10 +3040,6 @@ msgstr "업데이트 확인"
 #: ../../apps/launcher/src/downloads-page.tsx
 msgid "Check now"
 msgstr "지금 확인"
-
-#: ../../apps/launcher/src/app-page-kpi.tsx
-msgid "Check Releases tab"
-msgstr ""
 
 #: ../../apps/launcher/src/tv/views/Playlists.tsx
 msgid "Check your connection and try again."
@@ -3699,6 +3714,10 @@ msgstr "커뮤니티 포트 및 재구현"
 msgid "Compact"
 msgstr ""
 
+#: ../ui/src/app-details.tsx
+msgid "Compressed download size for the latest release"
+msgstr ""
+
 #: ../../apps/launcher/src/spatial.ts
 msgid "Confirm / Select"
 msgstr "확인 / 선택"
@@ -3872,6 +3891,14 @@ msgstr "설치 실패"
 #: ../../apps/launcher/src/discussions.tsx
 msgid "Couldn't load discussions. Try again later."
 msgstr "토론을 불러오지 못했어요. 나중에 다시 시도하세요."
+
+#: ../../apps/launcher/src/detail.tsx
+msgid "Couldn't load README from {host}: {error}"
+msgstr ""
+
+#: ../../apps/launcher/src/detail.tsx
+msgid "Couldn't load releases"
+msgstr ""
 
 #: ../../apps/launcher/src/detail.tsx
 msgid "Couldn't load the release notes."
@@ -4419,7 +4446,7 @@ msgstr "다운로드 실패"
 msgid "Download format"
 msgstr "다운로드 형식"
 
-#: ../../apps/launcher/src/app-page-kpi.tsx
+#: ../ui/src/app-details.tsx
 msgid "Download size"
 msgstr ""
 
@@ -4483,6 +4510,7 @@ msgstr "다운로드 중…"
 #: ../../apps/launcher/src/top-bar-buttons.tsx
 #: ../../apps/launcher/src/tv/consoles/tabs.ts
 #: ../../apps/launcher/src/tv/views/tileActions.ts
+#: ../ui/src/app-details.tsx
 msgid "Downloads"
 msgstr "다운로드"
 
@@ -4571,10 +4599,6 @@ msgstr "간편 설정"
 #: ../../apps/launcher/src/App.tsx
 msgid "Easy setup only"
 msgstr "간편 설정만"
-
-#: ../../apps/launcher/src/app-page-kpi.tsx
-msgid "Easy setup supported"
-msgstr ""
 
 #: ../../apps/launcher/src/App.tsx
 #: ../ui/src/index.tsx
@@ -4832,6 +4856,10 @@ msgstr "브라우저에서 로그인을 마치세요."
 msgid "Finish your feedback"
 msgstr "피드백 마무리"
 
+#: ../ui/src/app-details.tsx
+msgid "First release"
+msgstr ""
+
 #. Library sidebar width
 #: ../../apps/launcher/src/sidebar.ts
 msgid "Fit the window"
@@ -4948,6 +4976,14 @@ msgstr "내 소식"
 #: ../../apps/launcher/src/App.tsx
 msgid "Forgot your password?"
 msgstr "비밀번호를 잊으셨나요?"
+
+#: ../ui/src/app-details.tsx
+msgid "Fork of"
+msgstr ""
+
+#: ../ui/src/app-details.tsx
+msgid "Fork of {forkParent}"
+msgstr ""
 
 #. Action that opens again the page Back last left
 #: ../../apps/launcher/src/spatial.ts
@@ -5320,6 +5356,8 @@ msgid "Group colour"
 msgstr ""
 
 #. Title at the top of a library group's right-click menu
+#. Title at the top of a library group's right-click menu
+#. Title at the top of a library group's right-click menu
 #. Title at the top of the library's Group by menu
 #: ../../apps/launcher/src/library-view.tsx
 #: ../../apps/launcher/src/library.tsx
@@ -5604,10 +5642,6 @@ msgstr "어떻게 실행됐나요"
 msgid "How fast the mouse wheel scrolls, and how it moves along the library's rows."
 msgstr ""
 
-#: ../../apps/launcher/src/app-page-kpi.tsx
-msgid "How it runs"
-msgstr ""
-
 #. Heading beside an app's README: what players said of how it runs
 #: ../ui/src/feedback.tsx
 msgid "HOW IT RUNS"
@@ -5755,10 +5789,6 @@ msgstr "Steam 게임 모드에서"
 #: ../../apps/launcher/src/file-picker.tsx
 msgid "In this folder"
 msgstr "이 폴더 안"
-
-#: ../../apps/launcher/src/app-page-kpi.tsx
-msgid "In your library"
-msgstr ""
 
 #: ../../apps/launcher/src/tv/views/GameHeader.tsx
 msgid "In your library · not installed"
@@ -5982,7 +6012,6 @@ msgstr "업데이트 자동으로 설치"
 #. Filter by whether an app is installed
 #. Library section, Group by status: apps installed on this computer
 #. On a game's tile in Discover: the game just got has finished installing
-#: ../../apps/launcher/src/app-page-kpi.tsx
 #: ../../apps/launcher/src/App.tsx
 #: ../../apps/launcher/src/group.ts
 #: ../../apps/launcher/src/library-tile.tsx
@@ -6022,7 +6051,6 @@ msgstr "설치됨"
 msgid "Installed {installedLabel}"
 msgstr "{installedLabel} 설치됨"
 
-#: ../../apps/launcher/src/app-page-kpi.tsx
 #: ../../apps/launcher/src/App.tsx
 msgid "Installed {installedVersion}"
 msgstr "{installedVersion} 설치됨"
@@ -6061,10 +6089,6 @@ msgstr "{dir}에 설치됨"
 #: ../../apps/launcher/src/mods.tsx
 msgid "Installed mods"
 msgstr "설치된 모드"
-
-#: ../../apps/launcher/src/app-page-kpi.tsx
-msgid "Installed on this device"
-msgstr ""
 
 #. Download cache mode
 #: ../../apps/launcher/src/cache.ts
@@ -6524,6 +6548,10 @@ msgstr "크게"
 msgid "Large name"
 msgstr "큰 이름"
 
+#: ../ui/src/app-details.tsx
+msgid "last 90 days"
+msgstr ""
+
 #. When a discussion last had a comment
 #: ../../apps/launcher/src/discussions.tsx
 msgid "Last active"
@@ -6537,12 +6565,16 @@ msgstr ""
 msgid "Last backed up {hereWhen}. Your cloud saves stay in your account as a backup. These become your newest."
 msgstr ""
 
+#: ../ui/src/app-details.tsx
+msgid "Last commit"
+msgstr ""
+
 #: ../../apps/launcher/src/tv/views/Details.tsx
 msgid "Last played"
 msgstr "마지막 플레이"
 
 #. placeholder {0}: relativeTime(install.lastPlayed)
-#: ../../apps/launcher/src/app-page-kpi.tsx
+#: ../../apps/launcher/src/App.tsx
 msgid "Last played {0}"
 msgstr ""
 
@@ -6570,8 +6602,7 @@ msgstr "최신"
 msgid "Latest of each bundle"
 msgstr ""
 
-#: ../../apps/launcher/src/app-page-kpi.tsx
-#: ../../apps/launcher/src/detail.tsx
+#: ../ui/src/app-details.tsx
 #: ../ui/src/index.tsx
 msgid "Latest release"
 msgstr "최신 버전"
@@ -6583,6 +6614,10 @@ msgstr "최신 버전 {version}"
 #: ../../apps/launcher/src/own.tsx
 msgid "Latest release {version} · {date}"
 msgstr "최신 버전 {version} · {date}"
+
+#: ../ui/src/app-details.tsx
+msgid "Latest version"
+msgstr ""
 
 #: ../../apps/launcher/src/tv/views/TvLaunchOptions.tsx
 msgid "Launch arguments"
@@ -6694,7 +6729,6 @@ msgstr ""
 
 #. Group heading in TV mode's game Options drawer
 #. Menu from a right-click on the library's page
-#: ../../apps/launcher/src/app-page-kpi.tsx
 #: ../../apps/launcher/src/App.tsx
 #: ../../apps/launcher/src/library-sidebar.tsx
 #: ../../apps/launcher/src/library.tsx
@@ -6762,6 +6796,10 @@ msgstr "라이브러리, 탐색, 다운로드: 이전"
 #: ../../apps/launcher/src/tv/views/TabStrip.tsx
 msgid "Library, Discover, Downloads: forward"
 msgstr "라이브러리, 탐색, 다운로드: 다음"
+
+#: ../ui/src/app-details.tsx
+msgid "License"
+msgstr ""
 
 #. Theme
 #: ../../apps/launcher/src/settings-page.tsx
@@ -6868,6 +6906,10 @@ msgstr "플레이어 메모 불러오는 중"
 
 #: ../../apps/launcher/src/tv/views/Playlists.tsx
 msgid "Loading playlist…"
+msgstr ""
+
+#: ../../apps/launcher/src/detail.tsx
+msgid "Loading README from {host}…"
 msgstr ""
 
 #: ../../apps/launcher/src/detail.tsx
@@ -6999,10 +7041,6 @@ msgstr ""
 #: ../../apps/launcher/src/settings-page.tsx
 msgid "Low-pitch click"
 msgstr ""
-
-#: ../../apps/launcher/src/detail.tsx
-msgid "Made by"
-msgstr "만든 사람"
 
 #. Why a save backup was made: the player pressed Back up now
 #. Why a save backup was made: the player pressed Back up now
@@ -7865,17 +7903,9 @@ msgstr "폴더에서 프로그램을 찾지 못했어요."
 msgid "No programs found in this folder."
 msgstr ""
 
-#: ../../apps/launcher/src/app-page-kpi.tsx
-msgid "No release"
-msgstr ""
-
 #: ../../apps/launcher/src/release-files.tsx
 msgid "No release files to show yet."
 msgstr "아직 표시할 버전 파일이 없어요."
-
-#: ../../apps/launcher/src/app-page-kpi.tsx
-msgid "No release files yet"
-msgstr ""
 
 #: ../../apps/launcher/src/detail.tsx
 msgid "No release notes provided."
@@ -7887,11 +7917,15 @@ msgstr "버전 없음"
 
 #: ../../apps/launcher/src/detail.tsx
 msgid "No releases found"
-msgstr "버전을 찾지 못함"
+msgstr ""
 
 #: ../../apps/launcher/src/detail.tsx
 msgid "No releases found."
 msgstr "버전을 찾지 못했어요."
+
+#: ../ui/src/app-details.tsx
+msgid "No releases yet"
+msgstr ""
 
 #: ../../apps/launcher/src/tv/views/TvWaysToPlay.tsx
 #: ../../apps/launcher/src/ways-to-play.tsx
@@ -7990,10 +8024,6 @@ msgstr "이 버전의 파일 중 이 기기용 파일이 없어요."
 msgid "None of this release's files match your release files filter \"{filter}\". Change it under Release files, on the app's Manage tab."
 msgstr "이 버전의 파일 중 버전 파일 필터 \"{filter}\"와 일치하는 것이 없어요. 앱의 관리 탭에 있는 버전 파일에서 바꿔 주세요."
 
-#: ../../apps/launcher/src/app-page-kpi.tsx
-msgid "None yet"
-msgstr ""
-
 #. Library view option, Padding
 #. Mouse wheel speed: the system's
 #: ../../apps/launcher/src/library-view.tsx
@@ -8027,6 +8057,7 @@ msgstr "Quiver에서 확인하지 않음"
 msgid "Not checked yet"
 msgstr "아직 확인 안 됨"
 
+#: ../ui/src/app-details.tsx
 #: ../ui/src/index.tsx
 msgid "Not confirmed yet"
 msgstr "아직 확인 안 됨"
@@ -8054,10 +8085,6 @@ msgstr "재생 목록에 없음"
 #: ../../apps/launcher/src/tv/views/Discover.tsx
 msgid "Not in library"
 msgstr "라이브러리에 없음"
-
-#: ../../apps/launcher/src/app-page-kpi.tsx
-msgid "Not in library yet"
-msgstr ""
 
 #: ../../apps/launcher/src/library.tsx
 #: ../../apps/launcher/src/tv/views/GameHeader.tsx
@@ -8129,7 +8156,6 @@ msgstr "아직 제공 안 함 · 확인 중"
 msgid "not offered yet · waiting for a maintainer"
 msgstr "아직 제공 안 함 · 관리자 확인 대기 중"
 
-#: ../../apps/launcher/src/app-page-kpi.tsx
 #: ../../apps/launcher/src/sidebar.ts
 msgid "Not played yet"
 msgstr "아직 플레이 안 함"
@@ -8703,6 +8729,11 @@ msgstr "고정"
 msgid "Pin {name} to the top"
 msgstr ""
 
+#. Menu from a right-click on a library group: pins it to the top of the list
+#: ../../apps/launcher/src/library.tsx
+msgid "Pin group to top"
+msgstr ""
+
 #: ../../apps/launcher/src/detail.tsx
 msgid "Pin to {version}"
 msgstr ""
@@ -8783,7 +8814,6 @@ msgid "Platform unspecified"
 msgstr "플랫폼 미지정"
 
 #. Browse card detail: icons for Windows, Linux, macOS, Android
-#: ../../apps/launcher/src/app-page-kpi.tsx
 #: ../../apps/launcher/src/browse-cards.ts
 #: ../../apps/launcher/src/library.tsx
 #: ../../apps/launcher/src/settings-page.tsx
@@ -8865,7 +8895,6 @@ msgstr ""
 msgid "Play music in the background?"
 msgstr ""
 
-#: ../../apps/launcher/src/app-page-kpi.tsx
 #: ../../apps/launcher/src/tv/views/Details.tsx
 msgid "Play time"
 msgstr "플레이 시간"
@@ -8903,7 +8932,7 @@ msgstr "없이 플레이"
 msgid "Play without updating"
 msgstr "업데이트 없이 플레이"
 
-#: ../../apps/launcher/src/app-page-kpi.tsx
+#: ../../apps/launcher/src/App.tsx
 msgid "Played"
 msgstr ""
 
@@ -8915,6 +8944,10 @@ msgstr "마지막 플레이: {when}"
 #: ../../apps/launcher/src/feedback.tsx
 msgid "Played it? How did it run?"
 msgstr "플레이해 보셨나요? 잘 실행됐나요?"
+
+#: ../ui/src/app-details.tsx
+msgid "Played on Quiver"
+msgstr ""
 
 #: ../../apps/launcher/src/library.tsx
 msgid "Played today"
@@ -9564,7 +9597,6 @@ msgstr ""
 msgid "Ready"
 msgstr "준비됨"
 
-#: ../../apps/launcher/src/app-page-kpi.tsx
 #: ../../apps/launcher/src/own-copy-setup.tsx
 msgid "Ready to play"
 msgstr "플레이 준비 완료"
@@ -9674,18 +9706,11 @@ msgstr "버전 파일"
 msgid "Release notes"
 msgstr ""
 
-#: ../../apps/launcher/src/app-page-kpi.tsx
-msgid "Release withdrawn"
-msgstr ""
-
-#. placeholder {0}: relativeTime(latestAt)
-#: ../../apps/launcher/src/app-page-kpi.tsx
-msgid "Released {0}"
-msgstr ""
-
+#. Tab of an app's page
 #. Tab of an app's page
 #. Which of an app's releases it gets: main releases only, or pre-releases too
 #: ../../apps/launcher/src/App.tsx
+#: ../ui/src/app-details.tsx
 msgid "Releases"
 msgstr "버전"
 
@@ -10101,10 +10126,6 @@ msgstr "리뷰"
 msgid "Review video"
 msgstr ""
 
-#: ../../apps/launcher/src/app-page-kpi.tsx
-msgid "Reviews"
-msgstr ""
-
 #. In Group by's tooltip, beside a mouse: right-clicking the button…
 #. In a tooltip, beside a mouse: right-clicking the button…
 #: ../../apps/launcher/src/library-view.tsx
@@ -10171,6 +10192,10 @@ msgstr "실행 도구"
 #: ../ui/src/index.tsx
 msgid "Runs great"
 msgstr "아주 잘 실행됨"
+
+#: ../ui/src/app-details.tsx
+msgid "Runs on"
+msgstr ""
 
 #: ../ui/src/feedback.tsx
 msgid "Runs poorly, major issues"
@@ -10458,10 +10483,8 @@ msgstr "라이브러리 검색"
 msgid "Searching…"
 msgstr "검색 중…"
 
-#. Label of how the library is split into sections (by console, say)
 #. Library view option: how the library is split into sections
 #: ../../apps/launcher/src/library-view.tsx
-#: ../../apps/launcher/src/library.tsx
 msgid "Sections"
 msgstr "섹션"
 
@@ -10930,6 +10953,7 @@ msgid "Show group icons"
 msgstr ""
 
 #. Menu from a right-click on a library group: opens the Group by menu
+#. Menu from a right-click on a library group: opens the Group by menu
 #: ../../apps/launcher/src/library.tsx
 msgid "Show group options"
 msgstr ""
@@ -11068,6 +11092,11 @@ msgstr "컨트롤러가 연결되어 있으면 화면 하단에 버튼 기능 �
 #: ../../apps/launcher/src/tag-settings.tsx
 msgid "Showing"
 msgstr "표시됨"
+
+#. placeholder {0}: listed.length
+#: ../../apps/launcher/src/library.tsx
+msgid "Showing {0} of {tabTotal}"
+msgstr ""
 
 #: ../../apps/launcher/src/tv/views/AppOptionsDrawer.tsx
 msgid "Shown in Discover."
@@ -11210,6 +11239,10 @@ msgstr ""
 msgid "Size"
 msgstr "크기"
 
+#: ../ui/src/app-details.tsx
+msgid "Size on disk"
+msgstr ""
+
 #. Button: don't set up this copy of the game now, go on to the next one
 #: ../../apps/launcher/src/own-copy-setup.tsx
 msgid "Skip"
@@ -11345,7 +11378,7 @@ msgid "Sounds"
 msgstr ""
 
 #. Where an app's code is: a link to its repository
-#: ../../apps/launcher/src/detail.tsx
+#: ../ui/src/app-details.tsx
 msgid "Source"
 msgstr "소스"
 
@@ -11394,6 +11427,22 @@ msgstr "독립형 게임"
 #: ../../apps/launcher/src/store.tsx
 msgid "Standalone games"
 msgstr "독립 게임"
+
+#: ../ui/src/app-details.tsx
+msgid "Stars"
+msgstr ""
+
+#: ../ui/src/app-details.tsx
+msgid "Stars on Codeberg"
+msgstr ""
+
+#: ../ui/src/app-details.tsx
+msgid "Stars on GitHub"
+msgstr ""
+
+#: ../ui/src/app-details.tsx
+msgid "Stars on GitLab"
+msgstr ""
 
 #: ../../apps/launcher/src/discussions.tsx
 msgid "Start a discussion"
@@ -11489,6 +11538,7 @@ msgstr "시작 자동 실행 로그인 부팅"
 
 #. Beside the library's Group by icon, one word: grouped by installed status
 #: ../../apps/launcher/src/library-view.tsx
+#: ../ui/src/app-details.tsx
 msgid "Status"
 msgstr ""
 
@@ -11656,10 +11706,6 @@ msgstr ""
 #: ../../apps/launcher/src/setup.tsx
 msgid "Support us on Patreon"
 msgstr ""
-
-#: ../../apps/launcher/src/detail.tsx
-msgid "Supported platforms"
-msgstr "지원 플랫폼"
 
 #. Setting: south and east are a controller's buttons as it labels them, like A and B or ✕ and ○
 #: ../../apps/launcher/src/controls.tsx
@@ -12238,6 +12284,10 @@ msgstr ""
 msgid "The tags you gave your apps, including any brought over from Quiver Launcher 3. Renaming or deleting one changes it on every app that has it. The catalog's own tags aren't affected."
 msgstr "앱에 붙인 태그입니다. Quiver Launcher 3에서 가져온 태그도 포함됩니다. 이름을 바꾸거나 삭제하면 그 태그가 있는 모든 앱에 적용됩니다. 카탈로그의 태그는 바뀌지 않습니다."
 
+#: ../ui/src/app-details.tsx
+msgid "The upstream repository has been archived and is read-only."
+msgstr ""
+
 #. Settings: description under the Quiver updates heading, while it's open
 #: ../../apps/launcher/src/settings-page.tsx
 msgid "The version of Quiver Launcher you have, a way to check for a newer one now, and whether to get preview updates before everyone else."
@@ -12339,6 +12389,10 @@ msgstr ""
 #: ../../apps/launcher/src/settings-page.tsx
 msgid "These old copies moved safely, but some of their files were in use and stayed behind. You can delete them:"
 msgstr "이 이전 사본들은 안전하게 옮겼지만, 일부 파일이 사용 중이어서 남았어요. 직접 지워도 돼요:"
+
+#: ../../apps/launcher/src/detail.tsx
+msgid "These releases come directly from {host}. Quiver hasn't checked them, so install only from sources you trust."
+msgstr ""
 
 #: ../../apps/launcher/src/saves-tab.tsx
 msgid "These saves are too big for cloud saves ({max}). They're backed up on this computer only."
@@ -12537,6 +12591,10 @@ msgstr "이 버전은 Windows 설치 프로그램(MSI)으로만 제공돼요. �
 #: ../../apps/launcher/src/detail.tsx
 msgid "This release was withdrawn, so it doesn't link its files. Installing it asks you to accept the risk first."
 msgstr "이 버전은 철회되어 파일 링크를 제공하지 않아요. 설치하려면 먼저 위험을 감수한다고 확인해야 해요."
+
+#: ../../apps/launcher/src/detail.tsx
+msgid "This repository doesn't have any releases yet."
+msgstr ""
 
 #: ../../apps/launcher/src/own.tsx
 #: ../../apps/launcher/src/store.tsx
@@ -12835,6 +12893,10 @@ msgstr "잠금 해제"
 msgid "Unlocked framerate"
 msgstr ""
 
+#: ../ui/src/app-details.tsx
+msgid "Unpacked size on {osName} (median of {samples})"
+msgstr ""
+
 #: ../../apps/launcher/src/own-copy-setup.tsx
 msgid "Unpacking your copy…"
 msgstr "사본 압축 푸는 중…"
@@ -12863,6 +12925,11 @@ msgstr "고정 해제 후 {version} 설치"
 
 #: ../../apps/launcher/src/tv/views/AppOptionsDrawer.tsx
 msgid "Unpin from Home"
+msgstr ""
+
+#. Menu from a right-click on a library group: stops pinning it to the top
+#: ../../apps/launcher/src/library.tsx
+msgid "Unpin group"
 msgstr ""
 
 #. Controller hint: what Confirm does on an app selected in the library, taking it out of those selected
@@ -12905,10 +12972,6 @@ msgstr "업데이트"
 msgctxt "button"
 msgid "Update"
 msgstr "업데이트"
-
-#: ../../apps/launcher/src/app-page-kpi.tsx
-msgid "Update {updateVersion}"
-msgstr ""
 
 #: ../../apps/launcher/src/tv/updates/PlayFlow.tsx
 msgid "Update & play"
@@ -13301,21 +13364,9 @@ msgstr "사용자 이름"
 msgid "Verified"
 msgstr "인증됨"
 
-#: ../../apps/launcher/src/app-page-kpi.tsx
-msgid "Verified · Up to date"
-msgstr ""
-
-#: ../../apps/launcher/src/app-page-kpi.tsx
-msgid "Verified by Quiver"
-msgstr ""
-
 #: ../../apps/launcher/src/detail.tsx
 #: ../ui/src/releases.tsx
 msgid "Verified only"
-msgstr ""
-
-#: ../../apps/launcher/src/app-page-kpi.tsx
-msgid "Version"
 msgstr ""
 
 #: ../../apps/launcher/src/detail.tsx
@@ -13370,6 +13421,10 @@ msgstr "보기 옵션"
 #: ../../apps/launcher/src/card-menu.tsx
 msgid "View repository"
 msgstr "저장소 보기"
+
+#: ../../apps/launcher/src/detail.tsx
+msgid "View repository on {host}"
+msgstr ""
 
 #: ../../apps/launcher/src/tv/views/TvWaysToPlay.tsx
 msgid "Viewing"
@@ -13503,6 +13558,7 @@ msgstr "지금 새 계정이 많이 만들어지고 있어요. 몇 분 후에 �
 
 #. Setup Support step link
 #: ../../apps/launcher/src/setup.tsx
+#: ../ui/src/app-details.tsx
 msgid "Website"
 msgstr ""
 

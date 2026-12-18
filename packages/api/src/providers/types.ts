@@ -41,6 +41,23 @@ export type ProviderTokenHelp = {
   label: string;
 };
 
+/** Upstream repository metadata fetched directly from a forge (for manually added apps). */
+export type RepositoryInfo = {
+  description?: string;
+  author?: string;
+  stars?: number;
+  forks?: number;
+  openIssues?: number;
+  license?: string;
+  licenseName?: string;
+  language?: string;
+  topics?: string[];
+  archived?: boolean;
+  defaultBranch?: string;
+  pushedAt?: number;
+  homepage?: string;
+};
+
 /** One release host's API. */
 export type RepositoryProvider = {
   /** "github", "gitlab", "gitea", "bitbucket", "feed". */
@@ -59,6 +76,8 @@ export type RepositoryProvider = {
   releases(ref: RepositoryRef, ctx: ProviderContext, count?: number): Promise<Release[]>;
   /** The repository's README, or null when it has none. */
   readme?(ref: RepositoryRef, ctx: ProviderContext): Promise<Readme | null>;
+  /** The repository's metadata (description, stars, license, homepage, author), or null when unavailable. */
+  info?(ref: RepositoryRef, ctx: ProviderContext): Promise<RepositoryInfo | null>;
   /** The host's request limit, when it says. */
   rateLimit?(ref: RepositoryRef, ctx: ProviderContext): Promise<RateLimit | null>;
   /** The repository's page on the web. */
@@ -83,6 +102,8 @@ export type Providers = {
   releases(ref: RepositoryRef, count?: number): Promise<Release[]>;
   /** A repository's README, or null when it has none or its host has no readme API. */
   readme(ref: RepositoryRef): Promise<Readme | null>;
+  /** A repository's metadata (description, stars, license, homepage, author), or null when unavailable. */
+  info(ref: RepositoryRef): Promise<RepositoryInfo | null>;
   /** The host's request limit, when it reports one. */
   rateLimit(ref: RepositoryRef): Promise<RateLimit | null>;
   /** The repository's page on the web. */

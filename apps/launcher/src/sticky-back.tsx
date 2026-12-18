@@ -20,21 +20,32 @@ function scrollParent(el: HTMLElement): HTMLElement | null {
  *
  * A zero-height box that sticks, not a fixed one, so it needs no sums for the window's zoom or a page that's moving in.
  */
-export function StickyBack() {
+export function StickyBack({ shown = true }: { shown?: boolean }) {
   const box = useRef<HTMLDivElement>(null);
-  const [back, setBack] = useState<{ html: string; look: CSSProperties; press: () => void } | null>(null);
+  const label = useRef<HTMLSpanElement>(null);
+  const [back, setBack] = useState<{ look: CSSProperties; press: () => void } | null>(null);
   const [inset, setInset] = useState({ top: 8, left: 0 });
 
   useEffect(() => {
+    if (!shown) {
+      setBack(null);
+      return;
+    }
     const layer = box.current?.parentElement;
     if (!layer) return;
     const scroller = scrollParent(layer);
-    // Sticky offsets count from inside the scroller's padding: its top edge is that much above 0.
-    const style = scroller && getComputedStyle(scroller);
-    setInset({ top: 10 - (parseFloat(style?.paddingTop ?? "0") || 0), left: style && parseFloat(style.paddingLeft) > 0 ? 0 : -1 });
+    const syncInset = () => {
+      // Sticky offsets count from inside the scroller's padding: its top edge is that much above 0.
+      const style = scroller && getComputedStyle(scroller);
+      const next = { top: 10 - (parseFloat(style?.paddingTop ?? "0") || 0), left: style && parseFloat(style.paddingLeft) > 0 ? 0 : -1 };
+      setInset((was) => (was.top === next.top && was.left === next.left ? was : next));
+    };
+    syncInset();
+    window.addEventListener("resize", syncInset, { passive: true });
     let link: HTMLElement | null = null;
     let watch: IntersectionObserver | undefined;
     const find = () => {
+      if (link?.isConnected) return;
       const next = layer.querySelector<HTMLElement>(".back-link");
       if (next === link) return;
       link = next;
@@ -43,11 +54,11 @@ export function StickyBack() {
       const to = link;
       watch = new IntersectionObserver(
         ([seen]) => {
-          if (seen?.isIntersecting) return setBack(null);
+          if (!to.isConnected || layer.hidden || seen?.isIntersecting) return setBack(null);
           // As the page's own link looks: its icons, words and letters (some pages' are in capitals, some beside an icon of where it goes).
+          if (label.current) label.current.replaceChildren(...Array.from(to.childNodes, (node) => node.cloneNode(true)));
           const look = getComputedStyle(to);
           setBack({
-            html: to.innerHTML,
             look: { textTransform: look.textTransform as CSSProperties["textTransform"], letterSpacing: look.letterSpacing, fontSize: look.fontSize, fontWeight: look.fontWeight },
             press: () => to.click(),
           });
@@ -61,10 +72,11 @@ export function StickyBack() {
     const changes = new MutationObserver(find);
     changes.observe(layer, { childList: true, subtree: true });
     return () => {
+      window.removeEventListener("resize", syncInset);
       changes.disconnect();
       watch?.disconnect();
     };
-  }, []);
+  }, [shown]);
 
   return (
     <div ref={box} className="pointer-events-none sticky z-[8] h-0 [.tv-mode_&]:hidden [:root[data-navigating]_&]:hidden" style={{ top: inset.top }}>
@@ -79,8 +91,7 @@ export function StickyBack() {
         style={{ left: inset.left < 0 ? "var(--gutter)" : 0, ...back?.look }}
         onClick={() => back?.press()}
       >
-        {/* The link's own markup (App.tsx, game.tsx…: its icons and words), not user text. */}
-        <span className="inline-flex items-center gap-1.5 truncate" dangerouslySetInnerHTML={{ __html: back?.html ?? "" }} />
+        <span ref={label} className="inline-flex items-center gap-1.5 truncate" />
       </button>
     </div>
   );

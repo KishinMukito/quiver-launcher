@@ -1,6 +1,6 @@
 import { memo, startTransition, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { enterLibrary } from "./library-entrance";
-import { overlayScrollbar } from "./overlay-scrollbar";
+import { PageScrollbar } from "./overlay-scrollbar";
 import { SCROLL_SETTINGS } from "./card-menu";
 import type { Layout } from "./view";
 
@@ -11,20 +11,20 @@ import { musicForOthers, setMusic } from "./music";
 import { forLayout } from "./layout-settings";
 import { abbreviatedConsole } from "./group";
 import { isDivider, isPageButton, TopBarMenu, topBarHidden, topBarLabel, topBarOrder, topBarShows, topbarIconClass, topbarPageBtnClass, type TopBarButton } from "./top-bar-buttons";
-import { GalleryHorizontal, ArrowUpDown, Filter, ArrowLeft, ArrowUp, Save, ChevronDown, ChevronLeft, ChevronRight, Cloud, CircleArrowDown, CircleCheck, CirclePlay, CircleUser, Compass, Disc3, Download, Eye, EyeOff, FolderInput, FolderOpen, FolderPen, FolderSearch, FolderSync, History, Info, MessagesSquare, LayoutGrid, Palette, Library, LogOut, PanelLeft, Mail, MoreHorizontal, Flag, Share2, Package, PackagePlus, Pencil, Pin, Play, Plus, Search, Settings2, SettingsIcon, RefreshCw, RotateCcw, ShieldAlert, ShieldCheck, ShieldX, SlidersHorizontal, Smile, Trash2, TriangleAlert, Tv, Wrench, X, MonitorCog, Moon, Sun, SquareMenu } from "lucide-react";
+import { GalleryHorizontal, ArrowUpDown, Filter, ArrowLeft, ArrowUp, Save, ChevronDown, ChevronLeft, ChevronRight, Clock, Cloud, CircleArrowDown, CircleCheck, CirclePlay, CircleUser, Compass, Disc3, Download, Eye, EyeOff, FolderInput, FolderOpen, FolderPen, FolderSearch, FolderSync, History, Info, MessagesSquare, LayoutGrid, Palette, Library, LogOut, PanelLeft, Mail, MoreHorizontal, Flag, Share2, Package, PackagePlus, Pencil, Pin, Play, Plus, Search, Settings2, SettingsIcon, RefreshCw, RotateCcw, ShieldAlert, ShieldCheck, ShieldX, SlidersHorizontal, Smile, Trash2, TriangleAlert, Tv, Wrench, X, MonitorCog, Moon, Sun, SquareMenu } from "lucide-react";
 import { ApiError, type AppQuery, type Asset, type Entry, type GameMatch, type Os, type Page } from "@quiverlauncher/api";
 import { msg, plural, t } from "@lingui/core/macro";
 import { Plural, Trans } from "@lingui/react/macro";
 import { i18n } from "@quiverlauncher/i18n";
 import type { MessageDescriptor } from "@lingui/core";
-import { Artwork, EasySetupChip, OS_NAMES, PlatformIcons, ReleaseBadge, SourcedImage, cardSources, fullDate, hasEasySetup, platformList, warmImage } from "@quiverlauncher/ui";
+import { Artwork, EasySetupChip, OS_NAMES, ReleaseBadge, SourcedImage, cardSources, fullDate, hasEasySetup, relativeTime, warmImage } from "@quiverlauncher/ui";
 import { PORTABLE_FILE, availableOn, canAdd, canGet, catalogOs, declinedUpdate, earlyGetOffer, earlyOffer, filesAddable, folderNameOf, hasUpdate, locatable, movable, noProgram, placeOf, pulledVerified, renamable, rootOf, samePath, setupBatch, skipped, stillWaiting, tvModeOn, updateFor, updatesByItself, updatesOf, useJob, useLauncher, KeptLauncher, versionKnown, type AppMove, type Install, type Choice, type SetupAsking } from "./store";
 import { TabPrompt } from "./pad-hints";
 import { TabScroller } from "./tab-scroller";
 import { Dialog, FilterPill, LibraryPage, MultiPill, Popover, consoleOptions, filterLabel, pickedLabel, projectTypeOptions, withOverrides, type MultiOption } from "./library";
 import { BrowseCardOptions, browseCardSource, useBrowseCards, useLibraryView, useSidebarFits } from "./library-view";
 import { DownloadsButton, DownloadsPage, DownloadsStrip, SidebarDownloads } from "./downloads-page";
-import { ChangelogDialog, DeveloperLink, VersionsDialog, PanelFormHead, ProjectDetails, Readme, ReleasesTab, RepositoryLink, Shortcuts, SuggestPlatform, Consoles, Tags, Versions, checkingOf, foldersOn, hoursFrom, portFeatures, scanText, useAppDetail, useListed, useReleaseHistory, useReleases } from "./detail";
+import { ChangelogDialog, DeveloperLink, VersionsDialog, PanelFormHead, ProjectDetails, Readme, ReleasesTab, Shortcuts, SuggestPlatform, Consoles, Tags, Versions, checkingOf, foldersOn, hoursFrom, portFeatures, scanText, useAppDetail, useListed, useReleaseHistory, useReleases } from "./detail";
 import { UpdateBanner, useUpdateCheck } from "./update";
 import { useAnnouncementsCheck } from "./announcements";
 import { AnnouncementBanner, AnnouncementsButton, AnnouncementsDialog, useTidyDismissals } from "./announcements-ui";
@@ -32,7 +32,7 @@ import { LaunchOptionsButton, opensOwnLauncher, outsideFolder, ownLauncherAction
 import { AddFilesButton, AddFilesDialogBody } from "./app-files";
 import { versionLabel, wayOffLabel } from "./versions";
 import { FeedbackBox, FeedbackTab, HowItRuns, useOwnFeedback, type Intent, type Result } from "./feedback";
-import { AppKpiStrip } from "./app-page-kpi";
+import { playTimeLabel } from "./sidebar";
 import { CommunityButton, CommunityPage, DiscussionNavProvider, DiscussionsTab, ThreadDetails, useDiscussionCount, useDiscussionsAhead, useThread } from "./discussions";
 import { useWiderThan } from "./wide";
 import { CorrectionStatusPanel, useReportProblem } from "./correction";
@@ -48,7 +48,7 @@ import { ErrorBoundary } from "./boundary";
 import { FORWARD, focusShownPage, pageArea, toTop } from "./spatial";
 import { StickyBack } from "./sticky-back";
 import { track, trackScreen } from "./telemetry";
-import { useEnterOnChange } from "./motion";
+import { reducedMotion, useEnterOnChange } from "./motion";
 import { TelemetryNotice, useTelemetrySetup } from "./telemetry-ui";
 import { managesCatalog, useAccount, type CatalogDefaults } from "./account";
 import { native } from "./native";
@@ -92,7 +92,7 @@ type Tab = "library" | "browse";
 /** Where an app's page opens: its Releases, with a version's notes open (Downloads' See changelog), its Player feedback, or its Discussions (a discussion's app name). */
 export type PageAt = { releases: string } | { feedback: true } | { readme: true } | { discussions: true };
 type View =
-  | { kind: "app"; entry: Entry; at?: PageAt }
+  | { kind: "app"; entry: Entry; at?: PageAt; navFocus?: "prev" | "next" }
   | { kind: "game"; game: GameLink }
   | { kind: "downloads" }
   | { kind: "settings"; section?: "general" | "look" | "copies" | "cloud" | "app-updates" | "updates" | "controllers"; anchor?: "v3" | "top-bar" | "rows" }
@@ -182,9 +182,9 @@ export function App() {
     [push],
   );
   const openApp = useCallback((entry: Entry, at?: PageAt) => open({ kind: "app", entry, at }), [open]);
-  const replaceTopApp = useCallback((entry: Entry) => {
+  const replaceTopApp = useCallback((entry: Entry, navFocus?: "prev" | "next") => {
     ahead.current = [];
-    setStack((s) => (s.length ? [...s.slice(0, -1), { kind: "app", entry }] : [{ kind: "app", entry }]));
+    setStack((s) => (s.length ? [...s.slice(0, -1), { kind: "app", entry, navFocus }] : [{ kind: "app", entry, navFocus }]));
     pageArea().scrollTo({ top: 0 });
   }, []);
   const openGame = useCallback((game: GameLink) => open({ kind: "game", game }), [open]);
@@ -380,8 +380,6 @@ export function App() {
   // The cards of the screen that shows come in (motion.ts): Discover or a stacked page, NOT when returning to Library
   // (where instant restoration lets you immediately see the card you left off on).
   const main = useRef<HTMLElement>(null);
-  // The page's scrollbar over the page, not beside it (overlay-scrollbar.ts).
-  useEffect(() => (main.current ? overlayScrollbar(main.current) : undefined), []);
   const tabLayer = useRef<HTMLDivElement>(null);
   const screenKey = top ? viewKey(top) : `tab:${tab}`;
   useEnterOnChange(() => (top ? main.current?.querySelector(":scope > .page-layer:not([hidden])") : tab === "browse" ? tabLayer.current : null), screenKey);
@@ -742,13 +740,14 @@ export function App() {
         >
           {stack.map((view, i) => (
             <div key={viewKey(view)} className="page-layer" hidden={i !== stack.length - 1}>
-              <StickyBack />
+              <StickyBack shown={i === stack.length - 1} />
               <KeptLauncher shown={i === stack.length - 1}>
                 <ErrorBoundary fallback={(error) => <PageProblem error={error} back={backFrom(i)} onBack={goBack} />}>
                   {view.kind === "app" ? (
                     <AppPage
                       entry={view.entry}
                       at={view.at}
+                      navFocus={view.navFocus}
                       back={backFrom(i)}
                       toLibrary={!stack[i - 1] && tab === "library"}
                       toDiscover={!stack[i - 1] && tab === "browse" && !query}
@@ -807,6 +806,7 @@ export function App() {
           </KeptLauncher>
         </div>
       </main>
+      <PageScrollbar target={main} screen={`${screenKey}:${libraryView.layout}`} />
       <BackToTop />
       {/* Under signing in, which its last step opens. */}
       {settingUp && (
@@ -1171,24 +1171,41 @@ function BrowsePage({
   // The same search, filters and order asked for again: apps added or updated since show without retyping the search.
   const refresh = () => (only ? (setHiddenApps(null), setReloads((n) => n + 1)) : load(null, true));
   const typed = search.trim();
-  // Stuck at the top of the page once the box above the search has scrolled away: its backing then shows, as the library's.
+  // Stuck at the top of the page once the sentinel above the search has scrolled away: its backing toggles directly on the DOM without re-rendering Discover, as the library's does.
   const stickySentinel = useRef<HTMLDivElement>(null);
-  const [stuck, setStuck] = useState(false);
+  const stickyBox = useRef<HTMLDivElement>(null);
+  const stickyShade = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const sentinel = stickySentinel.current;
-    if (!sentinel) return;
-    const observer = new IntersectionObserver(([entry]) => setStuck(!entry.isIntersecting), { root: sentinel.closest("main"), threshold: 0 });
-    observer.observe(sentinel);
-    return () => observer.disconnect();
+    const box = stickyBox.current;
+    const shade = stickyShade.current;
+    if (!sentinel || !box || !shade) return;
+    const root = sentinel.closest("main");
+    if (!root) return;
+    let was: boolean | undefined;
+    const sync = () => {
+      const stuck = box.getBoundingClientRect().top > sentinel.getBoundingClientRect().top + 0.5;
+      if (stuck === was) return;
+      was = stuck;
+      shade.style.opacity = stuck ? "1" : "0";
+      box.toggleAttribute("data-stuck", stuck);
+    };
+    sync();
+    root.addEventListener("scroll", sync, { passive: true });
+    window.addEventListener("resize", sync, { passive: true });
+    return () => {
+      root.removeEventListener("scroll", sync);
+      window.removeEventListener("resize", sync);
+    };
   }, []);
   return (
     // Its cards selected several at once, to add, install, put on a playlist or hide together (browse-ticking.tsx).
     <BrowseTickArea shown={entries.map((e) => e.id)}>
       {/* The search in the row's middle, as large as the library's; sort, Filters and Submit an app at its end. */}
-      <div ref={stickySentinel} className="pointer-events-none h-px w-full" aria-hidden="true" />
-      <div className="browse-sticky sticky -top-7 z-[6] -mt-4 pt-4 [@media(max-height:520px)]:relative [@media(max-height:520px)]:top-auto in-[.tv-mode]:relative in-[.tv-mode]:top-auto" data-sticky-bar="0">
+      <div ref={stickySentinel} className="pointer-events-none -mt-4 h-0 w-full" aria-hidden="true" />
+      <div ref={stickyBox} className="browse-sticky sticky -top-7 z-[6] pt-4 [@media(max-height:520px)]:relative [@media(max-height:520px)]:top-auto in-[.tv-mode]:relative in-[.tv-mode]:top-auto" data-sticky-bar="0">
       {/* Its backing once it's stuck at the top, fading out under it, as the library's. */}
-      <div className={`sticky-shade pointer-events-none absolute -inset-x-[var(--gutter)] -top-[60px] bottom-3 -z-10 bg-bg transition-opacity duration-150 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-6 after:bg-gradient-to-b after:from-bg after:to-transparent after:content-[''] ${stuck ? "opacity-100" : "opacity-0"}`} aria-hidden="true" />
+      <div ref={stickyShade} className="sticky-shade pointer-events-none absolute -inset-x-[var(--gutter)] -top-[60px] bottom-3 -z-10 bg-bg opacity-0 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-6 after:bg-gradient-to-b after:from-bg after:to-transparent after:content-['']" aria-hidden="true" />
       <div className="browse-head @container/browse-bar">
       <div className="browse-bar">
         <div className="browse-tools page-tools flex items-center gap-2">
@@ -1266,7 +1283,7 @@ function BrowsePage({
               onClick={() => {
                 setFiltersOpen(!filtersOpen);
                 // The filters open in the page under the search, which is held at the top of the window while the page is scrolled down: back to them.
-                if (!filtersOpen) pageArea().scrollTo({ top: 0, behavior: "smooth" });
+                if (!filtersOpen) pageArea().scrollTo({ top: 0, behavior: reducedMotion() ? "auto" : "smooth" });
               }}
             >
               <Filter size={16} />
@@ -1850,6 +1867,7 @@ function AppPage({
   toLibrary,
   toDiscover,
   at,
+  navFocus,
   onClose,
   onHidden,
   onReplaceApp,
@@ -1866,11 +1884,13 @@ function AppPage({
   toDiscover?: boolean;
   /** Opened at its Releases, with that version's notes open, at its feedback, or at its README, rather than at the top of its Overview. */
   at?: PageAt;
+  /** Preserves keyboard/controller focus on the Previous or Next library arrow across sibling transitions. */
+  navFocus?: "prev" | "next";
   onClose?: () => void;
   /** Opened from Discover, which leaves hidden apps out: hiding it from Discover goes back there. */
   onHidden?: () => void;
   /** Replaces the current app in-place (Previous / Next in library without growing Back history). */
-  onReplaceApp?: (entry: Entry) => void;
+  onReplaceApp?: (entry: Entry, navFocus?: "prev" | "next") => void;
   onOpenGame: (game: GameLink) => void;
   /** Opens another app's page, from More like this. */
   onOpenApp: (entry: Entry, at?: PageAt) => void;
@@ -1894,9 +1914,10 @@ function AppPage({
   useEffect(() => {
     if (installedAs) void checkPortFiles(entry.id);
   }, [entry.id, installedAs]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Apps the player added have no page on the site: no releases or feedback there.
+  // Apps the player added have no page on the site: no reviews or discussions there.
   const site = !isOwn(entry.id);
-  const { source, detail } = useAppDetail(entry);
+  const { source, detail, repoInfo } = useAppDetail(entry);
+  const hasRepo = isCustom(entry.id) && Boolean(source);
   // The newest releases, which only the feedback form lists: asked for once the player opens the Feedback tab or
   // points at it (below), not with every page.
   const [releasesFor, setReleasesFor] = useState<string | null>(null);
@@ -1947,18 +1968,18 @@ function AppPage({
   const readmeAsked = !!at && "readme" in at;
   // The app whose README came (or turned out to have none), so More like this, under it, can show.
   const [readmeIn, setReadmeIn] = useState<string>();
-  // Wide enough, a catalog app's tabs have its facts and how it runs in a column beside them.
+  // Wide enough, a catalog or custom repository app's tabs have its details in a column beside them.
   const page = useRef<HTMLElement>(null);
   const wide = useWiderThan(page, RAIL_FROM);
-  const rail = site && wide;
+  const rail = (site || hasRepo) && wide;
   // A discussion opened from its Discussions tab, in place of its list there.
   const thread = useThread();
   // Every release, asked for once the player opens the Releases tab or points
   // at it: most visits never do, and an app's history is one of the site's
-  // biggest reads.
+  // biggest reads (and avoids extra upstream forge calls for custom apps).
   const [historyFor, setHistoryFor] = useState<string | null>(null);
-  if (tab === "releases" && historyFor !== entry.slug) setHistoryFor(entry.slug);
-  const wantHistory = () => setHistoryFor(entry.slug);
+  if (tab === "releases" && historyFor !== entry.id) setHistoryFor(entry.id);
+  const wantHistory = () => setHistoryFor(entry.id);
   // A tab's first answers asked for once the pointer or the focus rests on it, so it opens whole.
   const discussionsAhead = useDiscussionsAhead();
   if (tab === "feedback" && releasesFor !== entry.slug) setReleasesFor(entry.slug);
@@ -1971,8 +1992,10 @@ function AppPage({
         },
         discussions: () => discussionsAhead.board(entry.id),
       }
-    : {};
-  const history = useReleaseHistory(entry, site && historyFor === entry.slug);
+    : hasRepo
+      ? { releases: wantHistory }
+      : {};
+  const history = useReleaseHistory(entry, (site || hasRepo) && historyFor === entry.id, source);
   // Sharing feedback asked for here; signing in comes first when needed.
   const [intent, setIntent] = useState<Intent | null>(null);
   const [feedbackFilter, setFeedbackFilter] = useState<Result | "all">("all");
@@ -2020,9 +2043,15 @@ function AppPage({
   // The game's own settings, where its setup file lists some (port-settings.tsx).
   const portSettings = usePortSettings(entry, install);
   const settingsTab: PageTab[] = portSettings.view ? [["settings", t({ message: "Settings", comment: "Tab of an app's page: the game's own settings, from its setup file" }), undefined]] : [];
-  // One the player added has no site page, so only its README and what this computer has of it, each a tab as a
-  // catalog app's are; a local app has no README, so no tabs.
-  const ownTabs: PageTab[] = [...(isLocal(entry.id) ? [] : [overviewTab]), ...(item || install ? [computerTab] : []), ...settingsTab, ...savesTab];
+  // One the player added from a repository gets Overview, Releases (fetched on demand), Manage, Settings and Saves;
+  // a local app has no repository, so no Overview or Releases tab.
+  const ownTabs: PageTab[] = [
+    ...(isLocal(entry.id) ? [] : [overviewTab]),
+    ...(hasRepo ? [["releases", t({ message: "Releases", comment: "Tab of an app's page" }), history.all ? String(history.all.length) : undefined] as const] : []),
+    ...(item || install ? [computerTab] : []),
+    ...settingsTab,
+    ...savesTab,
+  ];
   const siteTabs: PageTab[] = [
     overviewTab,
     ...(media.length ? [["media", t({ message: "Media", comment: "Tab of an app's page, with its videos" }), String(media.length)] as const] : []),
@@ -2214,28 +2243,26 @@ function AppPage({
     <>
       {tab === "overview" && (
         <>
-          {/* Zero-scroll KPI strip: version, download/recency, clickable health, playtime/library. */}
-          <AppKpiStrip
-            entry={entry}
-            install={install}
-            item={item}
-            os={config.os}
-            arch={config.arch}
-            updateVersion={update && hasUpdate(known, install) ? updateVersion : undefined}
-            withdrawn={Boolean(pulled || (entry.verified && pulledVerified(catalog[entry.id])))}
-            latestHistory={history.items?.[0]}
-            onOpenReleases={site ? () => setTab("releases") : undefined}
-            onOpenFeedback={site ? () => openFeedback() : undefined}
-            onOpenManage={item || install ? () => setTab("computer") : undefined}
-          />
           {/* A Linux build came out since the player installed Windows' through Wine: first, as it changes how it plays. */}
           {site && <LinuxBuildNotice entry={entry} />}
           {/* Short, general facts first, over the README, which can run long: beside it, with the column. */}
-          {site && !rail && <ProjectDetails entry={entry} detail={detail} source={source} />}
+          {(site || hasRepo) && !rail && (
+            <ProjectDetails
+              entry={entry}
+              detail={detail}
+              repoInfo={repoInfo}
+              source={source}
+              latestHistory={history.items?.[0]}
+              customReleases={hasRepo ? history.all : undefined}
+              onOpenReleases={site || hasRepo ? () => setTab("releases") : undefined}
+              hideFeatures={features.length > 0}
+              unchecked={!site}
+            />
+          )}
           {/* Under its facts, as on the website: something there wrong or missing, for maintainers to fix. */}
           {site && !rail && <CorrectionStatusPanel entry={entry} />}
           {site && !rail && <ShareSetupPrompt entry={entry} install={install} onSignIn={onSignIn} />}
-          <Readme entry={entry} source={source} asked={readmeAsked} tall={rail} onArrived={() => setReadmeIn(entry.slug)} />
+          <Readme entry={entry} source={source} repoDescription={repoInfo?.description} asked={readmeAsked} tall={rail} onArrived={() => setReadmeIn(entry.slug)} />
         </>
       )}
       {tab === "media" && <MediaTab videos={media} slug={entry.slug} />}
@@ -2361,17 +2388,17 @@ function AppPage({
           >
             {onClose && (
               <button
-                className={`back-link inline-flex items-center gap-1.5 self-start bg-transparent py-0.5 text-[11px] font-semibold tracking-[1.5px] uppercase transition-[color,opacity] duration-150 motion-reduce:transition-none hover:opacity-100 focus-visible:opacity-100 [&>.lucide-arrow-left]:transition-[translate] [&>.lucide-arrow-left]:duration-300 [&>.lucide-arrow-left]:ease-[cubic-bezier(0.22,1,0.36,1)] hover:[&>.lucide-arrow-left]:-translate-x-1 focus-visible:[&>.lucide-arrow-left]:-translate-x-1 motion-reduce:[&>.lucide-arrow-left]:transition-none ${
+                className={`back-link inline-flex h-6 items-center gap-1.5 bg-transparent py-0 text-[11px] leading-none font-semibold tracking-[1.5px] uppercase transition-[color,opacity] duration-150 motion-reduce:transition-none hover:opacity-100 focus-visible:opacity-100 [&>.lucide-arrow-left]:transition-[translate] [&>.lucide-arrow-left]:duration-300 [&>.lucide-arrow-left]:ease-[cubic-bezier(0.22,1,0.36,1)] hover:[&>.lucide-arrow-left]:-translate-x-1 focus-visible:[&>.lucide-arrow-left]:-translate-x-1 motion-reduce:[&>.lucide-arrow-left]:transition-none ${
                   hero
                     ? "text-white/92 opacity-90 hover:text-white focus-visible:text-white"
                     : "text-text-2 opacity-75 hover:text-strong focus-visible:text-strong"
                 }`}
                 onClick={onClose}
               >
-                <ArrowLeft size={14} />
-                {toLibrary && <Library size={13} aria-hidden="true" />}
-                {toDiscover && <Compass size={13} aria-hidden="true" />}
-                {back}
+                <ArrowLeft size={14} className="shrink-0" />
+                {toLibrary && <Library size={13} className="shrink-0" aria-hidden="true" />}
+                {toDiscover && <Compass size={13} className="shrink-0" aria-hidden="true" />}
+                <span>{back}</span>
               </button>
             )}
             {librarySiblings && onReplaceApp && (
@@ -2384,24 +2411,28 @@ function AppPage({
               >
                 <button
                   type="button"
+                  data-library-nav="prev"
+                  data-autofocus={navFocus === "prev" ? "" : undefined}
                   className={`inline-flex h-6 w-6 items-center justify-center transition-colors ${
                     hero ? "text-white/85 hover:bg-white/15 hover:text-white" : "text-text-2 hover:bg-field-hover hover:text-strong"
                   }`}
                   aria-label={t`Previous app: ${librarySiblings.prev.projectName}`}
                   title={librarySiblings.prev.projectName}
-                  onClick={() => onReplaceApp(librarySiblings.prev)}
+                  onClick={() => onReplaceApp(librarySiblings.prev, "prev")}
                 >
                   <ChevronLeft size={14} aria-hidden="true" />
                 </button>
                 <span className={`h-3.5 w-px ${hero ? "bg-white/20" : "bg-line-strong/70"}`} aria-hidden="true" />
                 <button
                   type="button"
+                  data-library-nav="next"
+                  data-autofocus={navFocus === "next" ? "" : undefined}
                   className={`inline-flex h-6 w-6 items-center justify-center transition-colors ${
                     hero ? "text-white/85 hover:bg-white/15 hover:text-white" : "text-text-2 hover:bg-field-hover hover:text-strong"
                   }`}
                   aria-label={t`Next app: ${librarySiblings.next.projectName}`}
                   title={librarySiblings.next.projectName}
-                  onClick={() => onReplaceApp(librarySiblings.next)}
+                  onClick={() => onReplaceApp(librarySiblings.next, "next")}
                 >
                   <ChevronRight size={14} aria-hidden="true" />
                 </button>
@@ -2503,27 +2534,49 @@ function AppPage({
                     )}
                   </div>
 
-                  {/* Calm byline row: Developer · OS icons · Version · Easy setup */}
-                  {(developer || entry.supportedOS.length > 0 || hasEasySetup(entry) || versionBadge) && (
-                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[13px] text-text-2">
-                      {developer && (
-                        <span className="inline-flex flex-wrap items-center gap-1.5">
-                          <span className="text-muted">
-                            <Trans comment="Before a developer's name in the app hero">by</Trans>
+                  {/* Calm byline row: Developer · Version · Easy setup · Play time (platforms live once in App Details) */}
+                  {(() => {
+                    const playedSeconds = install?.playTime ?? 0;
+                    const hasPlayed = playedSeconds > 0 || Boolean(install?.lastPlayed);
+                    const author = !developer ? repoInfo?.author : undefined;
+                    if (!developer && !author && !hasEasySetup(entry) && !versionBadge && !hasPlayed) return null;
+                    return (
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[13px] text-text-2">
+                        {developer ? (
+                          <span className="inline-flex flex-wrap items-center gap-1.5">
+                            <span className="text-muted">
+                              <Trans comment="Before a developer's name in the app hero">by</Trans>
+                            </span>
+                            <DeveloperLink developer={developer} name={detail?.project.author || developer.name} own={!detail} badges={detail?.developerBadges} />
                           </span>
-                          <DeveloperLink developer={developer} name={detail?.project.author || developer.name} own={!detail} badges={detail?.developerBadges} />
-                        </span>
-                      )}
-                      {developer && entry.supportedOS.length > 0 && <span className="text-muted/50" aria-hidden="true">·</span>}
-                      {entry.supportedOS.length > 0 && (
-                        <span className="inline-flex items-center text-text-3" title={platformList(entry.supportedOS)}>
-                          <PlatformIcons os={entry.supportedOS} />
-                        </span>
-                      )}
-                      {versionBadge}
-                      {hasEasySetup(entry) && <EasySetupChip />}
-                    </div>
-                  )}
+                        ) : author ? (
+                          <span className="inline-flex flex-wrap items-center gap-1.5">
+                            <span className="text-muted">
+                              <Trans comment="Before a developer's name in the app hero">by</Trans>
+                            </span>
+                            <span className="font-medium text-strong">{author}</span>
+                          </span>
+                        ) : null}
+                        {versionBadge}
+                        {hasEasySetup(entry) && <EasySetupChip />}
+                        {hasPlayed && (
+                          <span
+                            className="inline-flex items-center gap-1.5 text-xs text-muted tabular-nums"
+                            title={install?.lastPlayed ? fullDate(install.lastPlayed) : undefined}
+                          >
+                            <Clock size={13} aria-hidden="true" />
+                            <span>{playedSeconds > 0 ? playTimeLabel(playedSeconds) : t`Played`}</span>
+                            {install?.lastPlayed && (
+                              <>
+                                <span aria-hidden="true">·</span>
+                                <span>{t`Last played ${relativeTime(install.lastPlayed)}`}</span>
+                              </>
+                            )}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {/* Primary action buttons: directly below byline on the left for immediate controller d-pad reach */}
@@ -2783,8 +2836,8 @@ function AppPage({
           onClose={() => setChangelogOpen(false)}
         />
       )}
-      <div className="detail-bar flex flex-wrap items-center justify-center gap-x-6 gap-y-2 border-y border-line bg-panel px-[var(--gutter)]">
-        {tabs.length > 0 && (
+      {tabs.length > 0 && (
+        <div className="detail-bar flex flex-wrap items-center justify-center gap-x-6 gap-y-2 border-y border-line bg-panel px-[var(--gutter)]">
           <div className="mx-auto flex w-[min(100%,max(1200px,82%),1600px)] min-w-0 items-center justify-center">
             <TabScroller open={tab}>
               <div className="detail-tabs mx-0 flex min-w-0 items-center [justify-content:safe_center] gap-1.5 overflow-x-auto overflow-y-hidden [scrollbar-width:none]" role="tablist" aria-label={t`App sections`}>
@@ -2829,14 +2882,8 @@ function AppPage({
               </div>
             </TabScroller>
           </div>
-        )}
-        {!site && (
-          <div className="app-links mx-auto flex w-[min(100%,max(1200px,82%),1600px)] min-w-0 flex-wrap items-center gap-x-[18px] gap-y-1 py-2 text-sm [&_.platform-icons]:text-sm [&_.repo-link]:min-w-0 [&_.repo-link]:[overflow-wrap:anywhere]">
-            <PlatformIcons os={entry.supportedOS} />
-            {source && <RepositoryLink source={source} />}
-          </div>
-        )}
-      </div>
+        </div>
+      )}
       <div className="app-columns grid grid-cols-[minmax(0,1fr)] justify-items-center gap-8 px-[var(--gutter)] pt-7 pb-8 select-text">
         <div
           ref={content}
@@ -2860,10 +2907,20 @@ function AppPage({
                         <Artwork src={entry.libraryArt.header} sources={cardSources(entry.libraryArt.header, "300px")} name={entry.projectName} />
                       </div>
                     )}
-                    <ProjectDetails entry={entry} detail={detail} source={source} compact hideFeatures={features.length > 0} />
-                    <CorrectionStatusPanel entry={entry} />
-                    <ShareSetupPrompt entry={entry} install={install} onSignIn={onSignIn} />
-                    {tab !== "overview" && tab !== "feedback" && <HowItRuns entry={entry} onOpen={openFeedback} />}
+                    <ProjectDetails
+                      entry={entry}
+                      detail={detail}
+                      repoInfo={repoInfo}
+                      source={source}
+                      latestHistory={history.items?.[0]}
+                      customReleases={hasRepo ? history.all : undefined}
+                      onOpenReleases={site || hasRepo ? () => setTab("releases") : undefined}
+                      hideFeatures={features.length > 0}
+                      unchecked={!site}
+                    />
+                    {site && <CorrectionStatusPanel entry={entry} />}
+                    {site && <ShareSetupPrompt entry={entry} install={install} onSignIn={onSignIn} />}
+                    {site && tab !== "overview" && tab !== "feedback" && <HowItRuns entry={entry} onOpen={openFeedback} />}
                   </>
                 )}
               </Rail>
@@ -2910,7 +2967,7 @@ function Rail({ label, children }: { label: string; children: ReactNode }) {
   return (
     <aside
       ref={rail}
-      className="app-rail flex min-w-0 flex-col gap-4 data-[fits]:sticky data-[fits]:top-4 [&_.content-panel]:px-5 [&_.content-panel]:py-[18px] [&_.content-panel>h2.eyebrow]:mt-0 [&_.content-panel>h2.eyebrow]:mb-3 [&_.project-details:not([data-open])]:py-3.5 [&_.project-details_dl]:block [&_.project-details_dl>div+div]:mt-0.5 [&_.thread-details_dl]:block [&_.thread-details_dl>div+div]:mt-0.5"
+      className="app-rail flex min-w-0 flex-col gap-4 data-[fits]:sticky data-[fits]:top-4 [&_.content-panel:not(.project-details)]:px-5 [&_.content-panel:not(.project-details)]:py-[18px] [&_.content-panel>h2.eyebrow]:mt-0 [&_.content-panel>h2.eyebrow]:mb-3 [&_.thread-details_dl]:block [&_.thread-details_dl>div+div]:mt-0.5"
       data-fits={fits || undefined}
       aria-label={label}
     >
