@@ -36,7 +36,8 @@ export async function openApp({ state = {}, width = 1280, height = 800, maximize
       addEventListener("DOMContentLoaded", () => {
         const still = document.head.appendChild(document.createElement("style"));
         still.dataset.still = "";
-        still.textContent = "*, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }";
+        // Keep scroll-driven .page-scrollbar animation (animation-timeline: --page-scroll in app.css): it maps scroll position to thumb offset rather than animating over time.
+        still.textContent = "*, *::before, *::after { transition: none !important; scroll-behavior: auto !important; } *:not(.page-scrollbar), *::before, *::after { animation: none !important; }";
       }),
     );
   // A wrong selector fails in good time, rather than after Playwright's usual 30 seconds.
