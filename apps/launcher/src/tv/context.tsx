@@ -1,5 +1,5 @@
 /** What every TV mode view shares while it's open. */
-import { createContext, useContext, useEffect, useRef } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef } from "react";
 import type { Bridge } from "./useBridge";
 import type { TvSettings } from "./settings";
 import type { ConsoleCatalog } from "./consoles/consoles";
@@ -49,7 +49,9 @@ export function useInputHandler(handler: InputHandler, layer: Layer = LAYER.view
   const { router } = useTv();
   const latest = useRef(handler);
   latest.current = handler;
-  useEffect(() => {
+  // On and off the stack as the layer comes and goes from the page, not after: a passive effect's cleanup can run a
+  // while after the layer left, and a press in between went to it (a closed keyboard's, say) and was lost.
+  useLayoutEffect(() => {
     if (!active) return;
     return router.push(
       {
