@@ -8523,7 +8523,7 @@ msgstr "Открыть режим ТВ"
 
 #. Under the Start with Windows setting
 #: ../../apps/launcher/src/settings-page.tsx
-msgid "Opens in the system tray when Windows starts."
+msgid "Opens Quiver Launcher when Windows starts."
 msgstr ""
 
 #: ../../apps/launcher/src/tv/views/AppOptionsDrawer.tsx

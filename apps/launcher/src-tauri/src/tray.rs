@@ -1,16 +1,18 @@
 //! The launcher in the notification area, on Windows, as Quiver Launcher 3 had
 //! it: with "Close to tray" on, closing the window hides it there, so the
 //! launcher keeps running and updating apps; its icon opens it again or quits.
-//! Started with Windows, it starts there too (`--tray`), its window unseen
-//! until the player opens it. Starting the launcher again, from its shortcut
-//! or the Start menu, opens the one already running (lib.rs).
+//! "Start with Windows" starts the launcher's window normally as the player
+//! signs in (the `--tray` flag remains supported if passed explicitly).
+//! Starting the launcher again, from its shortcut or the Start menu, opens the
+//! one already running (lib.rs).
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, WebviewWindow, WindowEvent};
 
-/// The argument Windows starts the launcher with: in the tray, not on screen.
+/// Optional argument to start the launcher hidden in the tray, not on screen.
 pub const ARG: &str = "--tray";
 const ID: &str = "main";
 /// Where Windows keeps the programs it starts as the player signs in.
@@ -133,27 +135,105 @@ pub fn set(app: &AppHandle, close_to_tray: bool, open: String, quit: String) -> 
     refresh(app)
 }
 
-/// This copy of the launcher, in quotes, starting in the tray: what Windows runs as the player signs in.
-fn command() -> Result<String, String> {
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    Ok(format!("\"{}\" {ARG}", exe.display()))
+/// This copy of the launcher, in quotes: what Windows runs as the player signs in.
+fn command_for(exe: &Path) -> String {
+    format!("\"{}\"", exe.display())
+}
+
+/// The older startup entry format that opened the launcher hidden in the tray.
+fn legacy_tray_command_for(exe: &Path) -> String {
+    format!("\"{}\" {ARG}", exe.display())
+}
+
+fn matches_run_value(value: &str, exe: &Path) -> bool {
+    let trimmed = value.trim();
+    trimmed.eq_ignore_ascii_case(&command_for(exe)) || trimmed.eq_ignore_ascii_case(&legacy_tray_command_for(exe))
+}
+
+fn is_legacy_tray_run_value(value: &str, exe: &Path) -> bool {
+    value.trim().eq_ignore_ascii_case(&legacy_tray_command_for(exe))
+}
+
+/// Upgrades an older `"<exe>" --tray` Run entry for this exact copy to `"<exe>"` so Windows startup opens the window.
+/// Never runs in debug builds: a dev build opens a console window and expects the Vite dev server.
+pub fn migrate_legacy_run_entry() {
+    if cfg!(debug_assertions) {
+        return;
+    }
+    let Ok(exe) = std::env::current_exe() else { return };
+    let Ok(run) = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).open_subkey_with_flags(RUN_KEY, winreg::enums::KEY_READ | winreg::enums::KEY_WRITE)
+    else {
+        return;
+    };
+    if let Ok(value) = run.get_value::<String, _>(RUN_VALUE) {
+        if is_legacy_tray_run_value(&value, &exe) {
+            let _ = run.set_value(RUN_VALUE, &command_for(&exe));
+        }
+    }
 }
 
 /// Whether Windows starts this copy of the launcher as the player signs in (another copy's entry doesn't count).
 pub fn starts_with_windows() -> bool {
     let run = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).open_subkey(RUN_KEY);
     let value = run.and_then(|key| key.get_value::<String, _>(RUN_VALUE));
-    matches!((value, command()), (Ok(value), Ok(command)) if value.eq_ignore_ascii_case(&command))
+    matches!((value, std::env::current_exe()), (Ok(value), Ok(exe)) if matches_run_value(&value, &exe))
 }
 
 pub fn set_start_with_windows(on: bool) -> Result<(), String> {
+    if on && cfg!(debug_assertions) {
+        return Err("Start with Windows isn't available in development builds.".into());
+    }
     let (run, _) = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER).create_subkey(RUN_KEY).map_err(|e| e.to_string())?;
     if on {
-        return run.set_value(RUN_VALUE, &command()?).map_err(|e| e.to_string());
+        let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+        return run.set_value(RUN_VALUE, &command_for(&exe)).map_err(|e| e.to_string());
     }
     // Only this copy's: turning it off in a portable copy leaves the installed one's.
     if starts_with_windows() {
         run.delete_value(RUN_VALUE).map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+
+    #[test]
+    fn startup_command_opens_window_without_tray_flag() {
+        let exe = PathBuf::from(r"C:\Users\Player\AppData\Local\Quiver Launcher\quiver-launcher.exe");
+        assert_eq!(command_for(&exe), r#""C:\Users\Player\AppData\Local\Quiver Launcher\quiver-launcher.exe""#);
+    }
+
+    #[test]
+    fn matches_current_and_legacy_tray_run_values_for_same_exe_only() {
+        let exe = PathBuf::from(r"C:\Users\Player\AppData\Local\Quiver Launcher\quiver-launcher.exe");
+        let other = PathBuf::from(r"D:\Portable\Quiver\quiver-launcher.exe");
+
+        assert!(matches_run_value(&command_for(&exe), &exe));
+        assert!(matches_run_value(&command_for(&exe).to_ascii_lowercase(), &exe));
+        assert!(matches_run_value(&legacy_tray_command_for(&exe), &exe));
+        assert!(matches_run_value(&format!("  {}  ", legacy_tray_command_for(&exe).to_ascii_uppercase()), &exe));
+        assert!(!matches_run_value(&command_for(&other), &exe));
+        assert!(!matches_run_value(&legacy_tray_command_for(&other), &exe));
+    }
+
+    #[test]
+    fn detects_only_legacy_tray_entry_for_migration() {
+        let exe = PathBuf::from(r"C:\Users\Player\AppData\Local\Quiver Launcher\quiver-launcher.exe");
+        let other = PathBuf::from(r"D:\Portable\Quiver\quiver-launcher.exe");
+
+        assert!(is_legacy_tray_run_value(&legacy_tray_command_for(&exe), &exe));
+        assert!(is_legacy_tray_run_value(&legacy_tray_command_for(&exe).to_ascii_lowercase(), &exe));
+        assert!(!is_legacy_tray_run_value(&command_for(&exe), &exe));
+        assert!(!is_legacy_tray_run_value(&legacy_tray_command_for(&other), &exe));
+    }
+
+    #[test]
+    fn refuses_enabling_start_with_windows_in_debug_builds() {
+        if cfg!(debug_assertions) {
+            assert!(set_start_with_windows(true).is_err());
+        }
+    }
 }
