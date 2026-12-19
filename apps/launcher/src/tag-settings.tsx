@@ -6,7 +6,7 @@
  */
 import { useEffect, useMemo, useRef, useState } from "react";
 import { plural, t } from "@lingui/core/macro";
-import { SettingsGroup } from "./settings-heading";
+import { OptionText, SettingsGroup } from "./settings-heading";
 import { Trans } from "@lingui/react/macro";
 import { Pencil, Tags, Trash2 } from "lucide-react";
 import { Button } from "@quiverlauncher/ui/controls";
@@ -95,9 +95,9 @@ export function TagSettings() {
         )}
       </p>
       {any && (
-        <div className="tags-summary flex max-w-[560px] flex-wrap items-center gap-x-[18px] gap-y-3 rounded-xl border border-line bg-panel px-3.5 py-3">
-          {/* First, at the line's start: Down from the Platforms above lands on it, not on the next section's button. */}
-          <Button variant="main" onClick={() => setOpen(own.length || !theirs.length ? "yours" : "catalog")}>
+        <div className="tags-summary flex flex-row-reverse flex-wrap items-center justify-between gap-x-[18px] gap-y-3 rounded-xl border border-line bg-panel px-3.5 py-3">
+          {/* Right-aligned to line up with Platforms above and Hide new catalog tags below for consistent Settings layout & d-pad reach. */}
+          <Button onClick={() => setOpen(own.length || !theirs.length ? "yours" : "catalog")}>
             <Trans comment="Button: opens the window listing the player's tags and the catalog's">Manage tags</Trans>
           </Button>
           <span role="status" className="tags-summary-counts flex flex-wrap gap-x-[18px] gap-y-1 text-sm text-strong">
@@ -118,7 +118,7 @@ export function TagSettings() {
       )}
       {(theirs.length > 0 || hidden?.hideNew) && (
         <label
-          className={`toggle flex cursor-pointer items-center gap-2 text-sm font-[550] transition-colors duration-180 ${
+          className={`toggle flex cursor-pointer flex-row-reverse items-center justify-between gap-4 rounded-lg py-1.5 text-sm font-[550] transition-colors duration-180 ${
             hidden?.hideNew
               ? 'text-[color-mix(in_srgb,var(--text-2)_50%,#fff)] hover:text-white [[data-theme="light"]_&]:text-fg [[data-theme="light"]_&]:hover:text-strong'
               : 'text-[color-mix(in_srgb,var(--text-2)_66%,transparent)] hover:text-white [[data-theme="light"]_&]:text-[color-mix(in_srgb,var(--text-2)_70%,transparent)] [[data-theme="light"]_&]:hover:text-strong'
@@ -130,7 +130,10 @@ export function TagSettings() {
             checked={Boolean(hidden?.hideNew)}
             onChange={(e) => setSettings((s) => ({ ...s, hiddenTags: hideNewTags(s.hiddenTags, e.target.checked, known()) }))}
           />
-          <Trans>Hide tags the catalog adds from now on</Trans>
+          <OptionText
+            name={<Trans>Hide new catalog tags</Trans>}
+            description={<Trans>Hide tags the catalog adds from now on</Trans>}
+          />
         </label>
       )}
       {open && <TagsDialog tab={open} onClose={() => setOpen(null)} />}
@@ -157,7 +160,8 @@ export function TagsDialog({ tab: first, onClose }: { tab: TagsTab; onClose: () 
       onClose={onClose}
     >
       <div className="tags-head flex items-center justify-between gap-3 px-6 pt-[18px]">
-        <h2 className="m-0 text-lg font-semibold text-strong">
+        <h2 className="m-0 inline-flex items-center gap-2 text-lg font-semibold text-strong">
+          <Tags size={20} className="shrink-0 text-accent" aria-hidden="true" />
           <Trans>Manage tags</Trans>
         </h2>
         <Button onClick={onClose}>

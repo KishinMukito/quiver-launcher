@@ -5,6 +5,7 @@
  * front again. By the page's own focus, not the window's, which Chromium's (CEF's) runtime on Linux never reports.
  */
 import { t } from "@lingui/core/macro";
+import type { MusicPlaylist } from "./store";
 import { native } from "./native";
 
 export const DEFAULT_MUSIC_VOLUME = 0.2;
@@ -56,18 +57,53 @@ export function watchMusicProblem(watch: () => void) {
   return () => void watchers.delete(watch);
 }
 
+/** The music list's files that play: those on, in groups that are on; the one chosen file before there was a list. */
+export function musicQueue(music: string | undefined, list: MusicPlaylist | undefined): string[] {
+  if (!list) return music ? [music] : [];
+  return list.groups.filter((g) => !g.off).flatMap((g) => g.files.filter((f) => !g.offFiles?.includes(f)));
+}
+
+let queue: string[] = [];
+let shuffle = false;
+/** The next file in the queue, once one ends: the one after it, or another track at random. */
+function next() {
+  if (queue.length < 2) return;
+  const at = path ? queue.indexOf(path) : -1;
+  let to = (at + 1) % queue.length;
+  if (shuffle) {
+    const others = queue.filter((f) => f !== path);
+    if (others.length) {
+      const picked = others[Math.floor(Math.random() * others.length)];
+      to = queue.indexOf(picked);
+    }
+  }
+  path = queue[to];
+  playingChanged();
+  fadeAway();
+  report(null);
+  void load(path);
+}
+
 /** The player's music and its volume (Settings); a new file loads, none or `musicOff` stops it. */
-export function setMusic({ music, musicVolume, musicOff, musicUnfocused }: { music?: string; musicVolume?: number; musicOff?: boolean; musicUnfocused?: boolean }) {
+export function setMusic({ music: file, musicVolume, musicOff, musicUnfocused, musicPlaylist }: { music?: string; musicVolume?: number; musicOff?: boolean; musicUnfocused?: boolean; musicPlaylist?: MusicPlaylist }) {
   const unfocused = Boolean(musicUnfocused);
   if (unfocused !== keepUnfocused) {
     keepUnfocused = unfocused;
     follow();
   }
+  queue = musicOff ? [] : musicQueue(file, musicPlaylist);
+  shuffle = Boolean(musicPlaylist?.shuffle);
   volume = Math.min(1, Math.max(0, musicVolume ?? DEFAULT_MUSIC_VOLUME));
-  if (audio) audio.volume = volume * level;
-  const active = musicOff ? undefined : music;
+  if (audio) {
+    audio.volume = volume * level;
+    audio.loop = queue.length < 2;
+  }
+  // Still in the queue: keep playing without restarting.
+  if (path && queue.includes(path)) return;
+  const active = shuffle && queue.length ? queue[Math.floor(Math.random() * queue.length)] : queue[0];
   if (active === path) return;
   path = active;
+  playingChanged();
   // Another file (a layout with its own, say): the one playing fades out as the new one fades in.
   fadeAway();
   report(null);
@@ -96,7 +132,8 @@ async function load(from: string) {
 
 function start(src: string) {
   audio = new Audio(src);
-  audio.loop = true;
+  audio.loop = queue.length < 2;
+  audio.addEventListener("ended", next);
   audio.volume = 0;
   level = 0;
   audio.addEventListener("error", () => report(cantPlay()));
@@ -190,4 +227,26 @@ function listen() {
     follow();
   });
   document.addEventListener("visibilitychange", () => (document.visibilityState === "hidden" && (left = true), follow()));
+}
+
+/** The file playing now, if any. */
+export const musicPlaying = () => path;
+const playingWatchers = new Set<() => void>();
+function playingChanged() {
+  playingWatchers.forEach((w) => w());
+}
+/** For useSyncExternalStore: told each time another file starts playing. */
+export function watchMusicPlaying(watch: () => void) {
+  playingWatchers.add(watch);
+  return () => void playingWatchers.delete(watch);
+}
+
+/** Settings → Sounds' music list: a track clicked plays now, to hear it, whether it's in the queue or not. */
+export function playNow(file: string) {
+  if (file === path) return;
+  path = file;
+  playingChanged();
+  fadeAway();
+  report(null);
+  void load(file);
 }

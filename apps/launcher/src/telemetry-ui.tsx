@@ -72,12 +72,12 @@ export function useTelemetrySwitch() {
  * In Settings → General → Behavior, under its own group title: a switch like the others there, its description under
  * its name. (Loose under the parts' list, its long description once stretched that list across a wide window.)
  */
-export function TelemetrySetting() {
+export function TelemetrySetting({ inSetup = false }: { inSetup?: boolean }) {
   const { available, enabled, signedIn, setEnabled } = useTelemetrySwitch();
   if (!available) return null;
   return (
     <>
-      <SettingsGroup icon={<ChartNoAxesColumn size={16} aria-hidden="true" />} title={t`Usage data`} />
+      {!inSetup && <SettingsGroup icon={<ChartNoAxesColumn size={16} aria-hidden="true" />} title={t`Usage data`} />}
       <label className="toggle flex items-center gap-2">
         <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
         <OptionText

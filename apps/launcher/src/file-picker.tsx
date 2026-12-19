@@ -7,7 +7,7 @@
  * folder or Cancel; B cancels.
  */
 import { useEffect, useRef, useState } from "react";
-import { ArrowUp, File, Folder } from "lucide-react";
+import { ArrowUp, File, Folder, FolderCheck, FolderOpen } from "lucide-react";
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { native, type Listing, type PickAsk } from "./native";
@@ -61,7 +61,10 @@ function Browser({ ask, onDone }: { ask: PickAsk; onDone: (path: string | null) 
         onClick={(e) => e.stopPropagation()}
       >
         <div className="detail-body flex flex-col gap-3 px-6 pt-5 pb-6" ref={list}>
-          <h2>{ask.title}</h2>
+          <h2 className="m-0 inline-flex items-center gap-2 text-lg font-semibold text-strong">
+            {ask.folder ? <FolderOpen size={20} className="text-accent" aria-hidden="true" /> : <File size={20} className="text-accent" aria-hidden="true" />}
+            {ask.title}
+          </h2>
           {listing && listing.places.length > 0 && (
             <div className="row file-picker-places flex flex-wrap items-center gap-2" role="group" aria-label={t`Places`}>
               {listing.places.map((place) => (
@@ -120,6 +123,7 @@ function Browser({ ask, onDone }: { ask: PickAsk; onDone: (path: string | null) 
                 className="primary inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg bg-accent px-4 py-[7px] text-[13px] font-semibold text-on-accent hover:bg-accent-hover"
                 onClick={() => onDone(listing.path)}
               >
+                <FolderCheck size={16} aria-hidden="true" />
                 <Trans>Choose this folder</Trans>
               </button>
             )}

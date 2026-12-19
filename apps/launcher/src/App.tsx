@@ -7,11 +7,11 @@ import type { Layout } from "./view";
 /** The top bar's layout buttons' layouts (top-bar-buttons.tsx). */
 const LAYOUT_OF = { layout: "sidebar", grid: "grid", row: "row" } as const satisfies Record<string, Layout>;
 import { setOthersPlaying, setUiSounds, sound } from "./ui-sound";
-import { musicForOthers, setMusic } from "./music";
+import { musicForOthers, musicQueue, setMusic } from "./music";
 import { forLayout } from "./layout-settings";
 import { abbreviatedConsole } from "./group";
-import { isDivider, isPageButton, TopBarMenu, topBarHidden, topBarLabel, topBarOrder, topBarShows, topbarIconClass, topbarPageBtnClass, type TopBarButton } from "./top-bar-buttons";
-import { GalleryHorizontal, ArrowUpDown, Filter, ArrowLeft, ArrowUp, Save, ChevronDown, ChevronLeft, ChevronRight, Clock, Cloud, CircleArrowDown, CircleCheck, CirclePlay, CircleUser, Compass, Disc3, Download, Eye, EyeOff, FolderInput, FolderOpen, FolderPen, FolderSearch, FolderSync, History, Info, MessagesSquare, LayoutGrid, Palette, Library, LogOut, PanelLeft, Mail, MoreHorizontal, Flag, Share2, Package, PackagePlus, Pencil, Pin, Play, Plus, Search, Settings2, SettingsIcon, RefreshCw, RotateCcw, ShieldAlert, ShieldCheck, ShieldX, SlidersHorizontal, Smile, Trash2, TriangleAlert, Tv, Wrench, X, MonitorCog, Moon, Sun, SquareMenu } from "lucide-react";
+import { fullscreenToggles, isDivider, isPageButton, TopBarMenu, topBarHidden, topBarLabel, topBarOrder, topBarShows, topbarIconClass, topbarPageBtnClass, type TopBarButton } from "./top-bar-buttons";
+import { Gamepad, Maximize, Minimize, Volume2, VolumeX, ArrowUpDown, Filter, ArrowLeft, ArrowUp, Save, ChevronDown, ChevronLeft, ChevronRight, Clock, Cloud, CircleArrowDown, CircleCheck, CirclePlay, CircleUser, Compass, Disc3, Download, Eye, EyeOff, FolderInput, FolderOpen, FolderPen, FolderSearch, FolderSync, History, Info, MessagesSquare, LayoutGrid, Palette, Library, LogOut, PanelLeft, Mail, MoreHorizontal, Flag, Share2, Package, PackagePlus, Pencil, Pin, Play, Plus, Search, Settings2, SettingsIcon, RefreshCw, RotateCcw, ShieldAlert, ShieldCheck, ShieldX, SlidersHorizontal, Smile, Trash2, TriangleAlert, Tv, Wrench, X, MonitorCog, Moon, Sun, SquareMenu } from "lucide-react";
 import { ApiError, type AppQuery, type Asset, type Entry, type GameMatch, type Os, type Page } from "@quiverlauncher/api";
 import { msg, plural, t } from "@lingui/core/macro";
 import { Plural, Trans } from "@lingui/react/macro";
@@ -22,7 +22,7 @@ import { PORTABLE_FILE, availableOn, canAdd, canGet, catalogOs, declinedUpdate, 
 import { TabPrompt } from "./pad-hints";
 import { TabScroller } from "./tab-scroller";
 import { Dialog, FilterPill, LibraryPage, MultiPill, Popover, consoleOptions, filterLabel, pickedLabel, projectTypeOptions, withOverrides, type MultiOption } from "./library";
-import { BrowseCardOptions, browseCardSource, useBrowseCards, useLibraryView, useSidebarFits } from "./library-view";
+import { BrowseCardOptions, LOOK_SETTINGS, browseCardSource, useBrowseCards, useLibraryView, useSidebarFits } from "./library-view";
 import { DownloadsButton, DownloadsPage, DownloadsStrip, SidebarDownloads } from "./downloads-page";
 import { ChangelogDialog, DeveloperLink, VersionsDialog, PanelFormHead, ProjectDetails, Readme, ReleasesTab, Shortcuts, SuggestPlatform, Consoles, Tags, Versions, checkingOf, foldersOn, hoursFrom, portFeatures, scanText, useAppDetail, useListed, useReleaseHistory, useReleases } from "./detail";
 import { UpdateBanner, useUpdateCheck } from "./update";
@@ -77,7 +77,7 @@ import { BrowseMenu, fileName, menuArrows } from "./card-menu";
 import { browseShown, hiddenMatches, toggleHidden, type HiddenView } from "./browse-hidden";
 import { BrowseTickArea, TickableCard } from "./browse-ticking";
 import { closesOutside } from "./overlay";
-import { OwnCopyChips } from "./own-copy-setup";
+import { EasySetupPanel, OwnCopyChips } from "./own-copy-setup";
 import { savedNarrowing, savedSort } from "./catalog-defaults";
 import { LinuxBuildNotice, LinuxBuildStrip } from "./linux-build-ui";
 import { ShareSetupPrompt, useShareSetup } from "./share-setup-ui";
@@ -95,7 +95,7 @@ type View =
   | { kind: "app"; entry: Entry; at?: PageAt; navFocus?: "prev" | "next" }
   | { kind: "game"; game: GameLink }
   | { kind: "downloads" }
-  | { kind: "settings"; section?: "general" | "look" | "copies" | "cloud" | "app-updates" | "updates" | "controllers"; anchor?: "v3" | "top-bar" | "rows" }
+  | { kind: "settings"; section?: "general" | "look" | "copies" | "cloud" | "app-updates" | "updates" | "controllers"; anchor?: "v3" | "top-bar" | "rows" | "library-look" | "library-cards" }
   // ("copies" and "cloud": Apps, at its Game copies or App cloud saves.)
   // A discussion opens in Community, at it, from wherever there's a link to one (a followed one's, the site's).
   | { kind: "community"; thread?: string };
@@ -235,11 +235,20 @@ export function App() {
     window.addEventListener(MANAGE_TAGS, manage);
     return () => window.removeEventListener(MANAGE_TAGS, manage);
   }, [open]);
-  // A card's menu's Scroll behavior: Settings → Navigation at Mouse and rows (card-menu.tsx).
+  // A card's menu's Scroll behavior: Settings → Navigation at Mouse hover (card-menu.tsx).
   useEffect(() => {
     const rows = () => open({ kind: "settings", section: "controllers", anchor: "rows" });
     window.addEventListener(SCROLL_SETTINGS, rows);
     return () => window.removeEventListener(SCROLL_SETTINGS, rows);
+  }, [open]);
+  // Library look popover's "Open in Settings" link (library-view.tsx).
+  useEffect(() => {
+    const onLook = (e: Event) => {
+      const part = (e as CustomEvent<"library" | "cards">).detail;
+      open({ kind: "settings", section: "look", anchor: part === "cards" ? "library-cards" : "library-look" });
+    };
+    window.addEventListener(LOOK_SETTINGS, onLook);
+    return () => window.removeEventListener(LOOK_SETTINGS, onLook);
   }, [open]);
   // Settings' Cloud saves lists apps, and each can ask for its page (cloud-saves-page.tsx).
   useEffect(() => {
@@ -416,17 +425,19 @@ export function App() {
   const { view: libraryView, set: setLibraryView, picked: pickedLayout } = useLibraryView();
   const sidebarFits = useSidebarFits();
   // The settings the layout showing has: its own Background music, Interface sounds and Mouse and rows, or the global
-  // ones (layout-settings.ts).
+  // ones (layout-settings.ts). Top bar's Sound button mutes both music and interface sounds together.
   const here = forLayout(settings, pickedLayout);
+  const muted = Boolean(settings.soundMuted);
   useEffect(() => {
-    setMusic(here);
-    setUiSounds(here);
-  }, [here]);
+    setMusic(muted ? { ...here, musicOff: true } : here);
+    setUiSounds(muted ? { ...here, uiSoundsOff: true } : here);
+  }, [here, muted]);
   // Windows (Settings → Sounds): quiet background music and/or interface sounds while another app outputs audio.
-  const hasMusic = Boolean(here.music && !here.musicOff);
+  const hasMusic = !muted && !here.musicOff && musicQueue(here.music, here.musicPlaylist).length > 0;
   const othersMusic = Boolean(settings.quietOthersMusic) && hasMusic;
-  const othersSounds = Boolean(settings.quietOthersSounds);
+  const othersSounds = !muted && !here.uiSoundsOff && Boolean(settings.quietOthersSounds);
   const quietForOthers = config.os === "windows" && (othersMusic || othersSounds);
+  const resumeMs = Math.max(0, (settings.quietOthersResume ?? 2) * 1000);
   useEffect(() => {
     if (!quietForOthers) {
       musicForOthers(false);
@@ -436,11 +447,10 @@ export function App() {
     let live = true;
     let asking = false;
     let lastHeard = 0;
-    const RESUME_AFTER_MS = 2000;
     const apply = (heard: boolean) => {
       if (!live) return;
       if (heard) lastHeard = Date.now();
-      const on = heard || (lastHeard > 0 && Date.now() - lastHeard < RESUME_AFTER_MS);
+      const on = heard || (lastHeard > 0 && Date.now() - lastHeard < resumeMs);
       musicForOthers(on && othersMusic);
       setOthersPlaying(on && othersSounds);
     };
@@ -462,13 +472,10 @@ export function App() {
       musicForOthers(false);
       setOthersPlaying(false);
     };
-  }, [quietForOthers, othersMusic, othersSounds, here.musicUnfocused]);
-  // Settings → Mouse and rows' Ignore mouse hover selection (with Card by card): the library's cards take no look from
-  // the mouse over them (app.css's [data-hover-off]); the wheel picks them (group-row.tsx).
-  // Card by card on its own already takes the look ([data-hover-off]): the wheel picks the card, so one under the mouse
-  // doesn't look picked too; with Ignore hover the mouse doesn't pick it either ([data-hover-pick-off]).
-  const hoverOff = Boolean(here.rowWheelCards);
-  const pickOff = Boolean(here.rowWheelCards && here.rowHoverOff);
+  }, [quietForOthers, othersMusic, othersSounds, here.musicUnfocused, resumeMs]);
+  // Settings → Navigation → Mouse hover: On Row Scroll and On Card attributes.
+  const hoverOff = Boolean(here.rowWheelCards && !here.rowWheelVertical);
+  const pickOff = Boolean(!here.rowWheelVertical && here.rowHoverOff);
   useEffect(() => void document.documentElement.toggleAttribute("data-hover-off", hoverOff), [hoverOff]);
   useEffect(() => void document.documentElement.toggleAttribute("data-hover-pick-off", pickOff), [pickOff]);
   // The top bar's List, Grid and Simple buttons: one on at a time, its layout taking over; turned off, the layout before
@@ -529,10 +536,20 @@ export function App() {
       : settings.theme === "dark"
         ? t({ message: "Theme: dark", comment: "Top bar's Theme button, now dark; pressed, it follows the system" })
         : t({ message: "Theme: same as the system", comment: "Top bar's Theme button, now following the system; pressed, it goes light" });
+  const isFullscreen = Boolean(settings.fullscreen || config.gameMode);
+  const toggleFullscreen = () => {
+    if (config.gameMode) return;
+    const next = !settings.fullscreen;
+    setSettings({ ...settings, fullscreen: next || undefined });
+    void native.setFullscreen(next, Boolean(settings.systemTitleBar));
+  };
+  const toggleSoundMute = () => setSettings({ ...settings, soundMuted: settings.soundMuted ? undefined : true });
   const topBarAct = (b: TopBarButton) => {
     if (b === "account") return signedIn ? void native.openUrl(`${SITE}/account`) : setSigningIn(true);
     if (b === "layout" || b === "grid" || b === "row") return (switchTab("library"), toggleLayout(LAYOUT_OF[b]));
     if (b === "tv") return setTv(true);
+    if (b === "fullscreen") return toggleFullscreen();
+    if (b === "sound") return toggleSoundMute();
     if (b === "theme") return nextTheme();
     if (b === "community") return openCommunity();
     if (b === "announcements") return setAnnouncementsOpen(true);
@@ -560,7 +577,7 @@ export function App() {
           buttons === "none" ? "pr-1.5" : "pr-0"
         } max-[600px]:gap-3.5 max-[600px]:py-2.5 min-[521px]:min-w-max max-[520px]:flex-wrap max-[520px]:gap-x-2.5 max-[520px]:gap-y-2 max-[520px]:pr-2.5 data-[compact=2]:gap-3.5 data-[compact=3]:gap-3.5`}
         data-color={settings.topBarColor ?? "match"}
-        onMouseDown={buttons === "window" ? (e) => moveWindow(e, movesByPage(config.x11, maximized)) : undefined}
+        onMouseDown={buttons === "window" ? (e) => moveWindow(e, movesByPage(config.x11, maximized), maximized) : undefined}
         onContextMenu={(e) => {
           // Past the tabs, not on the window's buttons.
           const tabs = e.currentTarget.querySelector("nav");
@@ -596,14 +613,14 @@ export function App() {
           className={`mr-auto flex gap-1 ${brandHome === "full" ? "ml-[clamp(0px,2.5vw,32px)]" : "ml-0"} max-[520px]:order-1 max-[520px]:m-0 max-[520px]:basis-full [[data-compact="2"]_&]:ml-0 [[data-compact="3"]_&]:ml-0 [[data-pad-look]_&]:order-2 [[data-pad-look]_&]:m-0 [[data-pad-look]_&]:translate-x-[var(--pages-shift,0px)]`}
         >
           <button
-            className={`${tab === "library" && !pageOpen ? "active " : ""}relative inline-flex items-baseline gap-[7px] rounded-lg px-3.5 py-[7px] font-medium text-text-3 transition-[background-color,color] duration-180 hover:bg-field hover:text-strong [&.active]:bg-field [&.active]:text-strong [&>svg]:self-center [&>svg]:transition-colors [&>svg]:duration-180 [&.active>svg]:text-accent after:absolute after:inset-x-3 after:bottom-px after:h-0.5 after:scale-x-0 after:rounded after:bg-[color-mix(in_srgb,var(--text-3)_40%,transparent)] after:opacity-0 after:transition-[transform,opacity] after:duration-180 after:content-[''] hover:after:scale-x-100 hover:after:opacity-100 [&.active]:after:scale-x-100 [&.active]:after:bg-accent [&.active]:after:opacity-100 max-[520px]:flex-1 max-[520px]:justify-center [[data-compact="2"]_&]:px-2.5 [[data-compact="3"]_&]:px-2 [[data-color="match"]_&]:bg-transparent [[data-pad-look]_&]:isolate [[data-pad-look]_&]:bg-transparent [[data-pad-look]_&]:transition-none [[data-pad-look]_&]:after:hidden [[data-pad-look]_&>svg]:transition-none [[data-pad-look][data-heading]_&]:[&.active:not([data-heading])]:text-text-3 [[data-pad-look][data-heading]_&]:[&.active:not([data-heading])>svg]:text-inherit [[data-pad-look][data-heading]_&]:data-[heading]:text-strong [[data-pad-look][data-heading]_&]:data-[heading]:[&>svg]:text-accent`}
+            className={`${tab === "library" && !pageOpen && top?.kind !== "game" ? "active " : ""}relative inline-flex items-baseline gap-[7px] rounded-lg px-3.5 py-[7px] font-medium text-text-3 transition-[background-color,color] duration-180 hover:bg-field hover:text-strong [&.active]:bg-field [&.active]:text-strong [&>svg]:self-center [&>svg]:transition-colors [&>svg]:duration-180 [&.active>svg]:text-accent after:absolute after:inset-x-3 after:bottom-px after:h-0.5 after:scale-x-0 after:rounded after:bg-[color-mix(in_srgb,var(--text-3)_40%,transparent)] after:opacity-0 after:transition-[transform,opacity] after:duration-180 after:content-[''] hover:after:scale-x-100 hover:after:opacity-100 [&.active]:after:scale-x-100 [&.active]:after:bg-accent [&.active]:after:opacity-100 max-[520px]:flex-1 max-[520px]:justify-center [[data-compact="2"]_&]:px-2.5 [[data-compact="3"]_&]:px-2 [[data-color="match"]_&]:bg-transparent [[data-pad-look]_&]:isolate [[data-pad-look]_&]:bg-transparent [[data-pad-look]_&]:transition-none [[data-pad-look]_&]:after:hidden [[data-pad-look]_&>svg]:transition-none [[data-pad-look][data-heading]_&]:[&.active:not([data-heading])]:text-text-3 [[data-pad-look][data-heading]_&]:[&.active:not([data-heading])>svg]:text-inherit [[data-pad-look][data-heading]_&]:data-[heading]:text-strong [[data-pad-look][data-heading]_&]:data-[heading]:[&>svg]:text-accent`}
             aria-current={tab === "library" && !top ? "page" : undefined}
             onClick={() => switchTab("library")}
           >
             <Library size={16} aria-hidden="true" /> <Trans>Library</Trans> <span className='count ml-1 text-xs text-muted [[data-compact="3"]_&]:hidden'>{library.length}</span>
           </button>
           <button
-            className={`${tab === "browse" && !pageOpen ? "active " : ""}relative inline-flex items-baseline gap-[7px] rounded-lg px-3.5 py-[7px] font-medium text-text-3 transition-[background-color,color] duration-180 hover:bg-field hover:text-strong [&.active]:bg-field [&.active]:text-strong [&>svg]:self-center [&>svg]:transition-colors [&>svg]:duration-180 [&.active>svg]:text-accent after:absolute after:inset-x-3 after:bottom-px after:h-0.5 after:scale-x-0 after:rounded after:bg-[color-mix(in_srgb,var(--text-3)_40%,transparent)] after:opacity-0 after:transition-[transform,opacity] after:duration-180 after:content-[''] hover:after:scale-x-100 hover:after:opacity-100 [&.active]:after:scale-x-100 [&.active]:after:bg-accent [&.active]:after:opacity-100 max-[520px]:flex-1 max-[520px]:justify-center [[data-compact="2"]_&]:px-2.5 [[data-compact="3"]_&]:px-2 [[data-color="match"]_&]:bg-transparent [[data-pad-look]_&]:isolate [[data-pad-look]_&]:bg-transparent [[data-pad-look]_&]:transition-none [[data-pad-look]_&]:after:hidden [[data-pad-look]_&>svg]:transition-none [[data-pad-look][data-heading]_&]:[&.active:not([data-heading])]:text-text-3 [[data-pad-look][data-heading]_&]:[&.active:not([data-heading])>svg]:text-inherit [[data-pad-look][data-heading]_&]:data-[heading]:text-strong [[data-pad-look][data-heading]_&]:data-[heading]:[&>svg]:text-accent`}
+            className={`${(tab === "browse" && !pageOpen) || top?.kind === "game" ? "active " : ""}relative inline-flex items-baseline gap-[7px] rounded-lg px-3.5 py-[7px] font-medium text-text-3 transition-[background-color,color] duration-180 hover:bg-field hover:text-strong [&.active]:bg-field [&.active]:text-strong [&>svg]:self-center [&>svg]:transition-colors [&>svg]:duration-180 [&.active>svg]:text-accent after:absolute after:inset-x-3 after:bottom-px after:h-0.5 after:scale-x-0 after:rounded after:bg-[color-mix(in_srgb,var(--text-3)_40%,transparent)] after:opacity-0 after:transition-[transform,opacity] after:duration-180 after:content-[''] hover:after:scale-x-100 hover:after:opacity-100 [&.active]:after:scale-x-100 [&.active]:after:bg-accent [&.active]:after:opacity-100 max-[520px]:flex-1 max-[520px]:justify-center [[data-compact="2"]_&]:px-2.5 [[data-compact="3"]_&]:px-2 [[data-color="match"]_&]:bg-transparent [[data-pad-look]_&]:isolate [[data-pad-look]_&]:bg-transparent [[data-pad-look]_&]:transition-none [[data-pad-look]_&]:after:hidden [[data-pad-look]_&>svg]:transition-none [[data-pad-look][data-heading]_&]:[&.active:not([data-heading])]:text-text-3 [[data-pad-look][data-heading]_&]:[&.active:not([data-heading])>svg]:text-inherit [[data-pad-look][data-heading]_&]:data-[heading]:text-strong [[data-pad-look][data-heading]_&]:data-[heading]:[&>svg]:text-accent`}
             aria-current={tab === "browse" && !top ? "page" : undefined}
             onClick={() => switchTab("browse")}
           >
@@ -623,7 +640,7 @@ export function App() {
             const tabs: [Layout, string, ReactNode][] = [
               ...(sidebarFits ? [["sidebar", t({ message: "List", comment: "Top bar's layout switch: the library as a list" }), <PanelLeft size={18} />] as [Layout, string, ReactNode]] : []),
               ["grid", t({ message: "Grid", comment: "Top bar's layout switch: the library as a grid" }), <LayoutGrid size={18} />],
-              ["row", t({ message: "Simple", comment: "Top bar's layout switch: the library's Simple layout, one row" }), <GalleryHorizontal size={18} />],
+              ["row", t({ message: "Simple", comment: "Top bar's layout switch: the library's Simple layout, one row" }), <Gamepad size={18} />],
             ];
             return (
               <div key="layout-tabs" className="layout-tabs flex items-center gap-0.5 rounded-full bg-field p-[3px]" role="group" aria-label={t({ message: "Library layout", comment: "Top bar's layout switch: List, Grid and Simple" })}>
@@ -660,7 +677,7 @@ export function App() {
               const layout = LAYOUT_OF[b];
               const on = pickedLayout === layout;
               const says = b === "layout" ? t({ message: "List", comment: "Top bar's layout switch: the library as a list" }) : b === "grid" ? t({ message: "Grid", comment: "Top bar's layout switch: the library as a grid" }) : t({ message: "Simple", comment: "Top bar's layout switch: the library's Simple layout, one row" });
-              const pressedSvg = b === "layout" ? "aria-pressed:text-accent aria-pressed:[&_svg_rect]:fill-current aria-pressed:[&_svg_rect]:[fill-opacity:0.35]" : "aria-pressed:text-accent aria-pressed:[&_svg_rect]:fill-current";
+              const pressedSvg = b === "layout" ? "aria-pressed:text-accent aria-pressed:[&_svg_rect]:fill-current aria-pressed:[&_svg_rect]:[fill-opacity:0.35]" : b === "grid" ? "aria-pressed:text-accent aria-pressed:[&_svg_rect]:fill-current" : "aria-pressed:text-accent";
               return (
                 tab === "library" &&
                 (b !== "layout" || sidebarFits) && (
@@ -673,12 +690,43 @@ export function App() {
                     title={says}
                     onClick={() => toggleLayout(layout)}
                   >
-                    {b === "layout" ? <PanelLeft size={19} /> : b === "grid" ? <LayoutGrid size={19} /> : <GalleryHorizontal size={19} />}
+                    {b === "layout" ? <PanelLeft size={19} /> : b === "grid" ? <LayoutGrid size={19} /> : <Gamepad size={19} />}
                     {nameText}
                   </button>
                 )
               );
             }
+            case "fullscreen":
+              if (!fullscreenToggles(config)) return null;
+              return (
+                <button
+                  key={b}
+                  type="button"
+                  className={topbarIconClass("fullscreen-button", Boolean(name))}
+                  aria-label={isFullscreen ? t`Exit full screen` : t`Full screen`}
+                  aria-pressed={isFullscreen}
+                  title={isFullscreen ? t`Exit full screen` : t`Full screen`}
+                  onClick={toggleFullscreen}
+                >
+                  {isFullscreen ? <Minimize size={19} /> : <Maximize size={19} />}
+                  {nameText}
+                </button>
+              );
+            case "sound":
+              return (
+                <button
+                  key={b}
+                  type="button"
+                  className={`${topbarIconClass("sound-button", Boolean(name))}${muted ? " text-muted" : ""}`}
+                  aria-label={muted ? t`Unmute Quiver` : t`Mute Quiver`}
+                  aria-pressed={muted}
+                  title={muted ? t`Unmute Quiver` : t`Mute Quiver`}
+                  onClick={toggleSoundMute}
+                >
+                  {muted ? <VolumeX size={19} /> : <Volume2 size={19} />}
+                  {nameText}
+                </button>
+              );
             case "theme":
               // Day, night or the system's, in turn: its icon the one in use (Settings → Interface's Theme is the same).
               return (
@@ -765,7 +813,15 @@ export function App() {
                   ) : view.kind === "community" ? (
                     <CommunityPage asked={view} back={backFrom(i)} onBack={goBack} />
                   ) : (
-                    <GamePage game={view.game} back={backFrom(i)} onBack={goBack} onOpenApp={openApp} action={action} />
+                    <GamePage
+                      game={view.game}
+                      back={backFrom(i)}
+                      toLibrary={!stack[i - 1] && tab === "library"}
+                      toDiscover={!stack[i - 1] && tab === "browse" && !query}
+                      onBack={goBack}
+                      onOpenApp={openApp}
+                      action={action}
+                    />
                   )}
                 </ErrorBoundary>
               </KeptLauncher>
@@ -2134,14 +2190,38 @@ function AppPage({
             )}
           </div>
           {installDir && (
-            <button
-              type="button"
-              className="inline-flex min-w-0 max-w-full items-center gap-1.5 rounded-md bg-field px-2.5 py-1.5 text-left font-mono text-xs text-text-2 transition-colors hover:bg-field-hover hover:text-strong"
-              title={t`Open folder: ${installDir}`}
-              onClick={() => (setProblem(null), native.openFolder(entry.id).catch((e) => setProblem(String(e))))}
+            <nav
+              className="flex min-w-0 max-w-full flex-wrap items-center gap-0.5 rounded-md bg-field px-2 py-1 font-mono text-xs text-text-2"
+              aria-label={t`Installation folder path`}
             >
-              <span className="truncate">{installDir}</span>
-            </button>
+              {(() => {
+                const sep = installDir.includes("\\") ? "\\" : "/";
+                const leading = installDir.startsWith("/") ? "/" : "";
+                const parts = installDir.split(/[\\/]+/).filter(Boolean);
+                return parts.map((part, idx) => {
+                  const full = leading + parts.slice(0, idx + 1).join(sep) + (idx === 0 && /^[A-Za-z]:$/.test(part) ? sep : "");
+                  const isLast = idx === parts.length - 1;
+                  return (
+                    <span key={full} className="inline-flex min-w-0 items-center gap-0.5">
+                      {idx > 0 && <ChevronRight size={12} className="shrink-0 text-muted" aria-hidden="true" />}
+                      <button
+                        type="button"
+                        className={`max-w-[200px] truncate rounded px-1 py-0.5 transition-colors hover:bg-field-hover hover:text-strong ${isLast ? "font-semibold text-strong" : "text-text-2"}`}
+                        aria-label={isLast ? full : undefined}
+                        title={t`Open folder: ${full}`}
+                        onClick={() => {
+                          setProblem(null);
+                          if (isLast) native.openFolder(entry.id).catch((e) => setProblem(String(e)));
+                          else native.openAppsFolder(full).catch((e) => setProblem(String(e)));
+                        }}
+                      >
+                        {part}
+                      </button>
+                    </span>
+                  );
+                });
+              })()}
+            </nav>
           )}
         </div>
       )}
@@ -2151,6 +2231,9 @@ function AppPage({
           <h3>
             <Trans comment="Heading over an app's mods, launch options, versions and updates">Setup</Trans>
           </h3>
+          {install && foldersOn(config.os) && hasEasySetup(entry) && (
+            <EasySetupPanel entry={entry} install={install} />
+          )}
           <ModsButton entry={entry} />
           {install && foldersOn(config.os) && <LaunchOptionsButton id={entry.id} />}
           {filesAddable(install) && foldersOn(config.os) && !(job && !("error" in job)) && <AddFilesButton entry={entry} />}
@@ -3865,19 +3948,48 @@ function UninstallPrompt() {
             </Trans>
           </p>
         )}
-        <div className={ROW_CLASS}>
-          <button className={`${BTN_PRIMARY} flex-1`} autoFocus onClick={close}>
-            <Trans>Cancel</Trans>
-          </button>
-          {keepable && (
-            <button className={`${BTN_SECONDARY} flex-1`} onClick={() => go(true)}>
-              <Trans comment="Button: takes an app out of the library and leaves its files on the computer">Keep files</Trans>
+        {keepable ? (
+          <div className="grid gap-2">
+            <button
+              type="button"
+              className="danger flex cursor-pointer items-start gap-3 rounded-lg border border-danger/45 bg-danger/10 px-3.5 py-2.5 text-left transition-colors hover:border-danger hover:bg-danger/16"
+              onClick={() => go(false)}
+            >
+              <Trash2 size={16} className="mt-0.5 shrink-0 text-danger" aria-hidden="true" />
+              <span className="grid gap-0.5">
+                <span className="text-[13.5px] font-semibold text-danger">{t`Uninstall and remove`}</span>
+                <span className="text-[12px] text-muted">{t`Moves installed files to the trash and removes this app from your library.`}</span>
+              </span>
             </button>
-          )}
-          <button className={`danger ${BTN_SECONDARY} flex-1 text-danger shadow-[inset_0_0_0_1px_var(--danger)]`} onClick={() => go(false)}>
-            {leaves ? t`Uninstall and remove` : t`Uninstall`}
-          </button>
-        </div>
+            <button
+              type="button"
+              className="flex cursor-pointer items-start gap-3 rounded-lg border border-line bg-field px-3.5 py-2.5 text-left transition-colors hover:border-line-strong hover:bg-field-hover"
+              onClick={() => go(true)}
+            >
+              <FolderOpen size={16} className="mt-0.5 shrink-0 text-text-2" aria-hidden="true" />
+              <span className="grid gap-0.5">
+                <span className="text-[13.5px] font-semibold text-strong">
+                  <Trans comment="Button: takes an app out of the library and leaves its files on the computer">Keep files</Trans>
+                </span>
+                <span className="text-[12px] text-muted">{t`Removes only the library entry. Installed files stay on disk.`}</span>
+              </span>
+            </button>
+            <div className={`${ROW_CLASS} mt-1 justify-end`}>
+              <button className={BTN_PRIMARY} autoFocus onClick={close}>
+                <Trans>Cancel</Trans>
+              </button>
+            </div>
+          </div>
+        ) : (
+          <div className={ROW_CLASS}>
+            <button className={`${BTN_PRIMARY} flex-1`} autoFocus onClick={close}>
+              <Trans>Cancel</Trans>
+            </button>
+            <button className={`danger ${BTN_SECONDARY} flex-1 text-danger shadow-[inset_0_0_0_1px_var(--danger)]`} onClick={() => go(false)}>
+              {leaves ? t`Uninstall and remove` : t`Uninstall`}
+            </button>
+          </div>
+        )}
       </div>
     </Dialog>
   );

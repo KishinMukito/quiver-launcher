@@ -3,7 +3,7 @@
  * above the apps, and a game's page comparing every app that plays it.
  */
 import { useEffect, useState, type ReactNode } from "react";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Compass, Library } from "lucide-react";
 import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { BasedOn, Entry, Game, GameDetail, GameMatch } from "@quiverlauncher/api";
@@ -123,12 +123,16 @@ const seen = new Map<string, GameDetail | null>();
 export function GamePage({
   game: link,
   back,
+  toLibrary,
+  toDiscover,
   onBack,
   onOpenApp,
   action,
 }: {
   game: GameLink;
   back: string;
+  toLibrary?: boolean;
+  toDiscover?: boolean;
   onBack: () => void;
   onOpenApp: (entry: Entry) => void;
   action: (entry: Entry) => ReactNode;
@@ -173,7 +177,10 @@ export function GamePage({
         }`}
         onClick={onBack}
       >
-        <ArrowLeft size={14} /> {back}
+        <ArrowLeft size={14} />
+        {toLibrary && <Library size={14} aria-hidden="true" />}
+        {toDiscover && <Compass size={14} aria-hidden="true" />}
+        {back}
       </button>
     </div>
   );

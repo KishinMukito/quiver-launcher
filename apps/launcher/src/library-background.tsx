@@ -6,6 +6,8 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { native } from "./native";
 import { useLauncher, type Settings } from "./store";
+import { lookSettingsFor } from "./look-own";
+import { viewOf } from "./view";
 import { groupColor } from "./group";
 
 export const DEFAULT_BACKGROUND_OPACITY = 0.3;
@@ -96,15 +98,22 @@ export const backgroundMode = (s: Pick<Settings, "libraryBackground" | "libraryB
 
 /** Behind everything in the page, over the window's own background (app.css). */
 export function LibraryBackground() {
-  const { settings } = useLauncher();
+  const { settings: all } = useLauncher();
+  // The layout showing's own Background (look-own.ts) over the global one.
+  const settings = lookSettingsFor(all, viewOf(all.library).layout);
   const level = backgroundLevel(settings);
   // At 0%, nothing to draw.
   const effect = level ? backgroundMode(settings) : "off";
   const url = useBackgroundImage(effect === "picture" ? settings.libraryBackground : undefined);
+  // Picture with no file of the player's: the picked game's own hero picture over the window.
+  const gamePicture = effect === "picture" && !settings.libraryBackground;
+  const blurPx = BLURS[settings.libraryBackgroundBlur ?? 0];
+  const brightness = 1 - DARKENS[settings.libraryBackgroundDarken ?? 0];
+  const look = blurPx > 0 || brightness < 1 ? { filter: `blur(${blurPx}px) brightness(${brightness})` } : {};
   /** The Opacity slider's, over the whole layer: each at 100% is as strong as it's made to be. */
   const strength = level / 3;
   // While something's behind the grid, the groups' see-through boxes get a solid base, so it shows behind them, not through (app.css).
-  const behind = Boolean(url) || effect === "bubbles" || effect === "waves" || effect === "game";
+  const behind = Boolean(url) || gamePicture || effect === "bubbles" || effect === "waves" || effect === "game";
   useEffect(() => {
     if (!behind) return;
     document.documentElement.dataset.libraryBehind = "";
@@ -114,9 +123,10 @@ export function LibraryBackground() {
     <>
       {url && (
         <div className="library-background pointer-events-none fixed inset-0 z-[-1] overflow-hidden will-change-transform" aria-hidden="true" style={{ opacity: strength }}>
-          <img src={url} alt="" className="block size-full object-cover" style={{ opacity: PICTURE_OPACITY }} />
+          <img src={url} alt="" className={`background-picture block size-full object-cover${blurPx > 0 ? " scale-[1.06]" : ""}`} style={{ opacity: PICTURE_OPACITY, ...look }} />
         </div>
       )}
+      {gamePicture && <GamePicture strength={strength} look={look} />}
       {(effect === "bubbles" || effect === "waves") && <Drawn effect={effect} strength={strength} speed={backgroundSpeed(settings).factor} tint={backgroundTint(settings)} follow={backgroundFollows(settings)} />}
       {effect === "game" && <GameColours strength={strength} speed={backgroundSpeed(settings)} mode={settings.libraryBackgroundGames ?? "hover"} />}
     </>
@@ -124,6 +134,61 @@ export function LibraryBackground() {
 }
 
 const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** Picture's Darken and Blur, at each of their steps: how much darker (0 to 1), and how many pixels of blur. */
+export const DARKENS = [0, 0.25, 0.5, 0.75];
+export const BLURS = [0, 8, 20, 40];
+
+/**
+ * The picked game's own picture, as its page has it (a card's data-hero, library-tile.tsx), behind the library:
+ * event-driven via pointerover, focusin, and data-grown mutations (no polling timer).
+ */
+function GamePicture({ strength, look }: { strength: number; look: { filter?: string } }) {
+  const [layers, setLayers] = useState<{ src: string; id: number; ready?: true; leaving?: true }[]>([]);
+  useEffect(() => {
+    let id = 0;
+    const show = (src: string | undefined) => {
+      if (!src) return;
+      setLayers((l) => (l.at(-1)?.src === src ? l : [...l.slice(-2).map((x) => ({ ...x, leaving: true as const })), { src, id: ++id }]));
+    };
+    const heroOf = (el: EventTarget | null) => (el instanceof Element ? el.closest<HTMLElement>(".library-tile[data-hero]")?.dataset.hero : undefined);
+    const onCard = (e: Event) => show(heroOf(e.target));
+    const picked = () =>
+      show(
+        document.querySelector<HTMLElement>(".library-tile[data-grown][data-hero], .library-tile[data-focus][data-hero]")?.dataset.hero ??
+          (id ? undefined : document.querySelector<HTMLElement>(".library-tile[data-hero]")?.dataset.hero),
+      );
+    const frame = requestAnimationFrame(picked);
+    const observer = new MutationObserver(() => picked());
+    const row = document.querySelector(".bottom-row > .library-grid");
+    if (row) observer.observe(row, { subtree: true, attributeFilter: ["data-grown"] });
+    document.addEventListener("pointerover", onCard, { passive: true });
+    document.addEventListener("focusin", onCard);
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      document.removeEventListener("pointerover", onCard);
+      document.removeEventListener("focusin", onCard);
+    };
+  }, []);
+  return (
+    <div className="library-background game-picture pointer-events-none fixed inset-0 z-[-1] overflow-hidden will-change-transform" aria-hidden="true" style={{ opacity: strength }}>
+      {layers.map((l) => (
+        <img
+          key={l.id}
+          src={l.src}
+          alt=""
+          className={`background-picture absolute inset-0 block size-full scale-[1.06] object-cover transition-opacity duration-500 ease-out motion-reduce:duration-0 ${
+            l.leaving || !l.ready ? "opacity-0" : "opacity-100"
+          }`}
+          style={{ ...look, opacity: l.leaving || !l.ready ? 0 : PICTURE_OPACITY }}
+          onLoad={() => setLayers((all) => all.map((x) => (x.id === l.id ? { ...x, ready: true } : x)))}
+          onTransitionEnd={() => l.leaving && setLayers((all) => all.filter((x) => x.id !== l.id))}
+        />
+      ))}
+    </div>
+  );
+}
 
 /** A colour's hue, in degrees: the canvas reads it out as #rrggbb (or rgba()), whatever CSS form it came in. */
 export function accentHue(ctx: Pick<CanvasRenderingContext2D, "fillStyle">, colour: string) {

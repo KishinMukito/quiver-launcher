@@ -3,7 +3,7 @@
  * folded, a fuller one while it's open, both above the line under the heading (app.css). The folding is
  * settings-page.tsx's useFolding.
  */
-import type { ReactNode } from "react";
+import type { ReactNode, Ref } from "react";
 
 /**
  * A setting's text: its short name (three words or so), and under it, smaller and softer, a line saying more. For a
@@ -23,13 +23,31 @@ export function OptionText({ name, description }: { name: ReactNode; description
 }
 
 /** A group's title within a part: its icon, its name, and a line on to the part's edge, over the settings in it (app.css). */
-export function SettingsGroup({ icon, title, extra }: { icon: ReactNode; title: ReactNode; extra?: ReactNode }) {
+export function SettingsGroup({ icon, title, extra, ref }: { icon: ReactNode; title: ReactNode; extra?: ReactNode; ref?: Ref<HTMLDivElement> }) {
   return (
-    <div className="settings-group-title flex min-w-0 items-center gap-2 text-[13px] font-semibold text-text-2 [[data-folded='true']:not([data-side-open])>&]:hidden [.settings-section>&]:mt-1.5 [.settings-section>&]:-mr-3 [.settings-section>&]:-ml-2.5 [.settings-section>&]:px-3 [.settings-section>h3+&]:mt-0 after:order-1 after:flex-1 after:rounded-[1px] after:border-t-2 after:border-line-strong after:opacity-55 after:content-[''] [&>:not(.layout-pick)]:opacity-55 [&>svg]:flex-none [&>svg]:text-muted">
+    <div ref={ref} className="settings-group-title flex min-w-0 items-center gap-2 text-[13px] font-semibold text-text-2 [[data-folded='true']:not([data-side-open])>&]:hidden [.settings-section>&]:mt-1.5 [.settings-section>&]:-mr-3 [.settings-section>&]:-ml-2.5 [.settings-section>&]:px-3 [.settings-section>h3+&]:mt-0 after:order-1 after:flex-1 after:rounded-[1px] after:border-t-2 after:border-line-strong after:opacity-55 after:content-[''] [&>:not(.layout-pick)]:opacity-55 [&>svg]:flex-none [&>svg]:text-muted">
       {icon}
       <span>{title}</span>
       {/* Past the line, at its end (app.css). */}
       {extra}
+    </div>
+  );
+}
+
+/** Reusable Settings-style row for use inside app Manage panels or dialogs. */
+export function SettingRow({ icon, name, description, control, tip, sub, off }: { icon?: ReactNode; name: ReactNode; description?: ReactNode; control: ReactNode; tip?: string; sub?: boolean; off?: boolean }) {
+  return (
+    <div
+      className={`setting-row flex flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg px-2 py-1.5 transition-colors hover:bg-[color-mix(in_srgb,var(--accent)_6%,transparent)] ${sub ? "pl-5" : ""} ${off ? "opacity-50" : ""}`}
+      data-tip={tip}
+      data-sub={sub || undefined}
+      data-off={off || undefined}
+    >
+      <div className="flex min-w-0 flex-[1_1_180px] items-center gap-2.5">
+        {icon && <span className="setting-row-icon shrink-0 text-muted">{icon}</span>}
+        <OptionText name={name} description={description} />
+      </div>
+      <div className="setting-row-control flex flex-none items-center gap-2">{control}</div>
     </div>
   );
 }

@@ -13,7 +13,7 @@ export function standInForRust({ api, state = {}, config: more = {}, maximized =
   // written for; a test's own settings over them.
   const before = {
     library: { cardScale: 1, size: "medium", nameOrder: "game", marks: true, installedMarks: true, fadeUninstalled: false, searchSize: 1, padding: 0, cardFont: "inter", hoverBlur: 0, byGame: false, details: ["icon", "subtitle"], bannerShows: "playing", bannerSlides: "3", groupIcons: false, shortNames: false, groupCounts: false, groupRow: false, stickySearch: false, ...state.settings?.library },
-    topBarHidden: [],
+    topBarHidden: ["fullscreen", "sound"],
     topBarHome: "full",
     topBarColor: "flat",
     topBarPageNames: false,
@@ -123,6 +123,8 @@ export function standInForRust({ api, state = {}, config: more = {}, maximized =
     // A newer Quiver Launcher, if `state` says so (launcherUpdate).
     check_update: () => files.launcherUpdate ?? null,
     other_audio_playing: () => Boolean(files.otherAudioPlaying),
+    pick_music_many: () => files.pickMusicMany ?? [],
+    music_in_folder: ({ path }) => files.musicInFolder?.[path] ?? [],
     // The library's background: what the picker answers (pickBackground), and a picture for any file but a missing one.
     pick_background: () => files.pickBackground ?? null,
     // A picture for an app: the copy's name, or a refusal when a test says so.

@@ -3,7 +3,7 @@
  * Pure Tailwind v4 presentation components (zero data fetching or platform IPC).
  */
 import type { ReactNode } from "react";
-import { ArrowDownWideNarrow, ArrowUpNarrowWide, BadgeCheck, CircleCheck, CircleX, Cpu, MessageSquare, Monitor, PackageCheck, TriangleAlert } from "lucide-react";
+import { ArrowDownWideNarrow, ArrowUpNarrowWide, BadgeCheck, CircleCheck, CircleX, Cpu, EyeOff, Gamepad2, Globe, MessageSquare, Monitor, PackageCheck, TriangleAlert } from "lucide-react";
 import type { MessageDescriptor } from "@lingui/core";
 import { msg, t } from "@lingui/core/macro";
 import type { FeedbackSpecs, FeedbackTier } from "@quiverlauncher/api";
@@ -123,37 +123,73 @@ export function formatShortSpecs(specs: FeedbackSpecs): { short: string[]; full:
   return { short, full };
 }
 
-/** One-line hardware/OS specs summary attached to a player report. */
+/** Known handheld / living-room PC devices recognized from hardware specs or review text. */
+const DEVICES: [string, RegExp][] = [
+  ["Steam Deck", /\bsteam\s*deck\b|custom\s+apu\s+(0405|0932)\b|\bvan\s*gogh\b|\bsephiroth\b/i],
+  ["Steam Machine", /\bsteam\s*machine\b/i],
+  ["ROG Xbox Ally", /\brog\s+xbox\s+ally\b/i],
+  ["ROG Ally", /\brog\s+ally\b/i],
+  ["Legion Go", /\blegion\s+go\b/i],
+  ["MSI Claw", /\bmsi\s+claw\b/i],
+];
+
+/** Recognizes handheld PCs from a review's specs or text so cards can display a compact device chip. */
+export function devicesOf(specs?: FeedbackSpecs, body?: string): string[] {
+  const hay = [specs?.osVersion, specs?.cpu, specs?.gpu, body].filter(Boolean).join(" ");
+  if (!hay) return [];
+  const found: string[] = [];
+  for (const [name, re] of DEVICES) {
+    if (re.test(hay) && !(name === "ROG Ally" && found.includes("ROG Xbox Ally"))) found.push(name);
+  }
+  return found;
+}
+
+/** One-line hardware/OS specs summary attached to a player report (shows recognized handheld chips when present). */
 export function SpecsLine({
   specs,
+  body,
   specsPublic,
   privateBadgeClassName = "chip",
 }: {
   specs?: FeedbackSpecs;
+  body?: string;
   specsPublic?: boolean;
   /** Badge class for the "Not shown to other players" tag (defaults to "chip"; website passes "status-badge"). */
   privateBadgeClassName?: string;
 }) {
-  if (!specs) return null;
-  const { short, full } = formatShortSpecs(specs);
-  if (!short.length) return null;
+  const devices = devicesOf(specs, body);
+  const { short, full } = specs ? formatShortSpecs(specs) : { short: [], full: [] };
+  if (!short.length && !devices.length) return null;
   const shortText = short.join(" · ");
   const fullText = full.join(" · ");
   return (
     <p
-      className="review-specs mt-3 mb-0 flex items-start gap-2 text-xs text-muted [.review-specs-choice_&]:mt-0"
-      title={fullText !== shortText ? fullText : undefined}
+      className="review-specs mt-3 mb-0 flex flex-wrap items-center gap-2 text-xs text-muted [.review-specs-choice_&]:mt-0"
+      title={fullText || undefined}
     >
-      <Cpu size={13} className="mt-0.5 shrink-0" aria-hidden="true" />
-      <span>
-        <span className="sr-only">{t({ message: "PC specs:", comment: "Before the computer a player tried an app on" })}</span>
-        {shortText}
-        {specsPublic === false && (
-          <span className={`${privateBadgeClassName} ml-2`}>
-            {t({ message: "Not shown to other players", comment: "On PC specs only the app's developer and the player who shared them can see" })}
+      {devices.map((device) => (
+        <span
+          key={device}
+          className="review-device-pill inline-flex items-center gap-1 rounded-full border border-line bg-field/80 px-2 py-0.5 text-[11px] font-medium text-fg"
+        >
+          <Gamepad2 size={12} className="shrink-0 text-accent" aria-hidden="true" />
+          {device}
+        </span>
+      ))}
+      {shortText && (
+        <>
+          {devices.length === 0 && <Cpu size={13} className="shrink-0" aria-hidden="true" />}
+          <span>
+            <span className="sr-only">{t({ message: "PC specs:", comment: "Before the computer a player tried an app on" })}</span>
+            {shortText}
           </span>
-        )}
-      </span>
+        </>
+      )}
+      {specsPublic === false && (
+        <span className={`${privateBadgeClassName}`}>
+          {t({ message: "Not shown to other players", comment: "On PC specs only the app's developer and the player who shared them can see" })}
+        </span>
+      )}
     </p>
   );
 }
@@ -251,6 +287,13 @@ export function FeedbackFilterBar({
   hasReplies,
   repliedOnly,
   onRepliedToggle,
+  similarPcOnly,
+  onSimilarPcToggle,
+  hasFixed,
+  hideFixed,
+  onHideFixedToggle,
+  globalFilters,
+  onGlobalFiltersToggle,
   hasAnyFilter,
   onReset,
 }: {
@@ -272,6 +315,13 @@ export function FeedbackFilterBar({
   hasReplies?: boolean;
   repliedOnly?: boolean;
   onRepliedToggle?: () => void;
+  similarPcOnly?: boolean;
+  onSimilarPcToggle?: () => void;
+  hasFixed?: boolean;
+  hideFixed?: boolean;
+  onHideFixedToggle?: () => void;
+  globalFilters?: boolean;
+  onGlobalFiltersToggle?: () => void;
   hasAnyFilter?: boolean;
   onReset?: () => void;
 }) {
@@ -383,6 +433,46 @@ export function FeedbackFilterBar({
             >
               <BadgeCheck size={12} aria-hidden="true" />
               {t`Developer replied`}
+            </button>
+          )}
+          {onSimilarPcToggle && (
+            <button
+              type="button"
+              aria-pressed={Boolean(similarPcOnly)}
+              onClick={onSimilarPcToggle}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                similarPcOnly ? "border-accent bg-accent-soft text-strong" : "border-line bg-panel/70 text-text-2 hover:border-line-strong hover:text-strong"
+              }`}
+            >
+              <Cpu size={12} aria-hidden="true" />
+              {t`Similar PC`}
+            </button>
+          )}
+          {hasFixed && onHideFixedToggle && (
+            <button
+              type="button"
+              aria-pressed={Boolean(hideFixed)}
+              onClick={onHideFixedToggle}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                hideFixed ? "border-accent bg-accent-soft text-strong" : "border-line bg-panel/70 text-text-2 hover:border-line-strong hover:text-strong"
+              }`}
+            >
+              <EyeOff size={12} aria-hidden="true" />
+              {t`Hide fixed`}
+            </button>
+          )}
+          {onGlobalFiltersToggle && (
+            <button
+              type="button"
+              aria-pressed={Boolean(globalFilters)}
+              onClick={onGlobalFiltersToggle}
+              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
+                globalFilters ? "border-accent bg-accent-soft text-strong" : "border-line bg-panel/70 text-text-2 hover:border-line-strong hover:text-strong"
+              }`}
+              title={t`Keep these filters across every app page`}
+            >
+              <Globe size={12} aria-hidden="true" />
+              {t`Remember filters`}
             </button>
           )}
           {hasAnyFilter && onReset && (

@@ -4,7 +4,19 @@
  */
 import type { Entry, SetupFile } from "@quiverlauncher/api";
 import type { LaunchCopy, MissingInput, WrongInput } from "./native";
-import type { Install } from "./store";
+import type { Install, Settings } from "./store";
+
+/** Whether Easy setup is switched off for this app (globally in Settings → Apps or for this app in Manage). */
+export const ezSetupOff = (settings: Pick<Settings, "ezSetupNever" | "easySetupOff">, id: string): boolean =>
+  Boolean(settings.ezSetupNever || settings.easySetupOff?.includes(id));
+
+/** Whether Easy setup pills beside Play are hidden for this app. */
+export const ezPillsHidden = (settings: Pick<Settings, "ezPillsHidden" | "setupPillsHidden">, id: string): boolean =>
+  Boolean(settings.ezPillsHidden || settings.setupPillsHidden?.includes(id));
+
+/** Whether Easy setup offers any setup files for this app on this OS (catalog or recomplauncher.json portFiles). */
+export const ezOffered = (entry: Pick<Entry, "launcher"> | undefined, os: string, install?: Pick<Install, "portFiles">): boolean =>
+  setupFiles(entry, os, install).length > 0;
 
 /** Whether the launcher gets the copy to the app itself: puts it somewhere, or tells the app where it is. */
 export const delivered = (file: SetupFile) =>

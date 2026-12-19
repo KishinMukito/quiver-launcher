@@ -4,6 +4,7 @@
  * frames with their name inside. Generic (Settings → Controller → Button prompts): the same with no controller's names,
  * so the face buttons by their place alone.
  */
+import type { ReactNode } from "react";
 import type { PadLabels } from "./native";
 import { label } from "./spatial";
 
@@ -34,7 +35,29 @@ const PAD_TEXT = "pad-text fill-current text-[9px] font-bold [dominant-baseline:
 const PAD_TEXT_ON = "pad-text pad-text-on fill-on-accent text-[9px] font-bold [dominant-baseline:central] [text-anchor:middle]";
 const PAD_FRAME_BASE = "inline-flex min-w-[26px] items-center justify-center border-[1.4px] border-current px-[5px] text-[10px] leading-none font-bold";
 
-function Face({ binding }: { binding: keyof typeof FACE_AT }) {
+const FACE_POS: Record<keyof typeof FACE_AT, string> = {
+  North: "top-0 left-1/2 -translate-x-1/2",
+  East: "top-1/2 right-0 -translate-y-1/2",
+  South: "bottom-0 left-1/2 -translate-x-1/2",
+  West: "top-1/2 left-0 -translate-y-1/2",
+};
+
+function Face({ binding, icon }: { binding: keyof typeof FACE_AT; icon?: ReactNode }) {
+  if (icon) {
+    return (
+      <span className="pad-shape pad-face-icon relative inline-block size-6 flex-none" data-at={binding} aria-hidden="true">
+        {(Object.keys(FACE_AT) as (keyof typeof FACE_AT)[]).map((b) =>
+          b === binding ? (
+            <span key={b} className={`pad-face-lit absolute grid size-3.5 place-items-center rounded-full bg-accent text-on-accent ${FACE_POS[b]} [&>svg]:size-2.5`}>
+              {icon}
+            </span>
+          ) : (
+            <span key={b} className={`pad-dot absolute size-1.5 rounded-full border border-current opacity-65 ${FACE_POS[b]}`} />
+          ),
+        )}
+      </span>
+    );
+  }
   return (
     <svg className={PAD_SHAPE} viewBox="0 0 24 24" aria-hidden="true">
       {(Object.keys(FACE_AT) as (keyof typeof FACE_AT)[]).map((b) => {
@@ -70,7 +93,7 @@ function Stick({ side, way }: { side: string; way?: string }) {
  * One binding, drawn; its name kept for screen readers. `binding` may also be "LeftStick" or "RightStick" alone, a
  * stick that scrolls both ways.
  */
-export function PadGlyph({ binding, labels, generic }: { binding: string; labels: PadLabels | null; generic?: boolean }) {
+export function PadGlyph({ binding, labels, generic, icon }: { binding: string; labels: PadLabels | null; generic?: boolean; icon?: ReactNode }) {
   const name = /^(Left|Right)Stick$/.test(binding) ? (binding.startsWith("Left") ? "LS" : "RS") : label("pad", binding, labels);
   const side = binding.startsWith("Left") ? "L" : "R";
   const way = WAY.exec(binding)?.[1];
@@ -78,7 +101,7 @@ export function PadGlyph({ binding, labels, generic }: { binding: string; labels
   if (binding in FACE_AT)
     shape = (
       <>
-        <Face binding={binding as keyof typeof FACE_AT} />
+        <Face binding={binding as keyof typeof FACE_AT} icon={icon} />
         {!generic && <span className="pad-name font-semibold">{name}</span>}
       </>
     );

@@ -9,7 +9,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { ArrowUpDown, BadgeCheck, BarChart3, Bug, Check, ChevronLeft, ChevronRight, CircleCheck, Clock3, Cloud, Code, Disc3, Download, FolderDown, FolderSearch, GalleryHorizontal, Globe, Gamepad2, Hand, Heart, History, Languages, Laptop, LayoutGrid, List, ListPlus, ListVideo, Maximize, MessageSquare, Monitor, Music, Palette, RefreshCw, Save, Server, Share2, ShieldCheck, SkipForward, Sofa, Sparkles, Tv, UserRound, Users, VolumeX, type LucideIcon } from "lucide-react";
+import { ArrowUpDown, BadgeCheck, BarChart3, Bug, Check, ChevronLeft, ChevronRight, CircleCheck, Clock3, Cloud, Code, Disc3, Download, FolderDown, FolderSearch, Gamepad, Globe, Gamepad2, Hand, Heart, History, Languages, Laptop, LayoutGrid, List, ListPlus, ListVideo, Maximize, MessageSquare, Monitor, Music, Palette, RefreshCw, Save, Server, Share2, ShieldCheck, SkipForward, Sofa, Sparkles, Tv, UserRound, Users, VolumeX, type LucideIcon } from "lucide-react";
 import { FaDiscord, FaGithub, FaPatreon } from "react-icons/fa6";
 import { useLauncher, type Settings } from "./store";
 import { useAccount } from "./account";
@@ -58,7 +58,12 @@ export function Setup({ onClose, onSignIn }: { onClose: (brought: boolean) => vo
   // From the settings as they are by then: an import that finishes on a step saves the apps it hid.
   // A new player's library starts as a grid with its playlists in the side panel; one who's chosen already keeps theirs.
   const finish = (skipped: boolean) => {
-    setSettings((s) => ({ ...s, ...(skipped ? {} : answered(step)), library: { ...s.library, playlists: s.library?.playlists ?? "side" }, setupDone: true }));
+    setSettings((s) => ({
+      ...s,
+      ...(skipped ? {} : answered(step)),
+      library: { ...s.library, playlists: s.library?.playlists ?? "side", groupRow: s.library?.groupRow ?? true },
+      setupDone: true,
+    }));
     track("setup_finished", { skipped, step, brought });
     onClose(brought);
   };
@@ -111,6 +116,13 @@ export function Setup({ onClose, onSignIn }: { onClose: (brought: boolean) => vo
     if (index > at) setSettings((st) => ({ ...st, ...answered(step) }));
     setOffering(false);
     setAt(index);
+  };
+  const notes: Partial<Record<Step, string>> = {
+    apps: t`You can add more folders or move apps anytime in Settings.`,
+    copies: t`Your game files always stay on your computer.`,
+    updates: t`You can override this per app in its Manage tab.`,
+    look: t`Every library option stays one click away in Library look.`,
+    music: t`"Ethos" by Epic Spectrum (freetouse.com). Change in Settings → Sounds.`,
   };
   const n = at + 1;
   const total = steps.length;
@@ -197,7 +209,7 @@ export function Setup({ onClose, onSignIn }: { onClose: (brought: boolean) => vo
               {step === "updates" && <AppUpdatesSetting inSetup />}
               {step === "look" && <LookStep />}
               {step === "music" && <MusicStep />}
-              {step === "usage" && <TelemetrySetting />}
+              {step === "usage" && <TelemetrySetting inSetup />}
               {step === "account" && <AccountStep onSignIn={onSignIn} />}
               {step === "support" && <SupportStep />}
             </div>
@@ -224,6 +236,7 @@ export function Setup({ onClose, onSignIn }: { onClose: (brought: boolean) => vo
                   </button>
                 )}
               </div>
+              {notes[step] && <p className="m-0 hidden flex-1 px-2 text-center text-xs text-muted min-[680px]:block">{notes[step]}</p>}
               <button
                 className={
                   offering
@@ -400,6 +413,7 @@ function FeatureTour() {
     return () => window.clearTimeout(timer);
   }, [at, picked, held, total]);
   const swipe = useRef<number | null>(null);
+  const wheeled = useRef(0);
   const n = at + 1;
   return (
     <section
@@ -410,6 +424,14 @@ function FeatureTour() {
       onPointerLeave={() => setHeld(false)}
       onFocus={() => setHeld(true)}
       onBlur={(e) => !e.currentTarget.contains(e.relatedTarget as Node | null) && setHeld(false)}
+      onWheel={(e) => {
+        const delta = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+        if (!delta) return;
+        const now = performance.now();
+        if (now - wheeled.current < 450) return;
+        wheeled.current = now;
+        go(at + (delta > 0 ? 1 : -1));
+      }}
       onPointerDown={(e) => (swipe.current = e.clientX)}
       onPointerUp={(e) => {
         const from = swipe.current;
@@ -588,23 +610,26 @@ function LookStep() {
   };
   const choices: [Layout, string, string, LucideIcon][] = [
     ["grid", t({ message: "Grid", comment: "Library layout option: grid of cards" }), t`A clean shelf of cover art cards with search and filters on top.`, LayoutGrid],
-    ["row", t({ message: "Single row", comment: "Library layout option: single horizontal showcase row" }), t`One focused horizontal row — great with a controller or handheld.`, GalleryHorizontal],
+    ["row", t({ message: "Simple (Single row)", comment: "Library layout option: single horizontal showcase row" }), t`One focused horizontal row — great with a controller or handheld.`, Gamepad],
     ["sidebar", t({ message: "List", comment: "Library layout option: classic sidebar list beside app details" }), t`A compact list on the left with the selected app's page beside it.`, List],
   ];
+  const patchLib = (patch: Partial<ReturnType<typeof viewOf>>) => setSettings((s) => ({ ...s, library: { ...s.library, ...patch } }));
+  const segBtn = (on: boolean) =>
+    `rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${on ? "bg-accent text-on-accent" : "text-text-2 hover:bg-field-hover hover:text-strong"}`;
   return (
     <>
       <p className="muted m-0 text-sm text-muted">
         <Trans>Pick how your library starts. You can fine-tune every detail anytime in Settings or the Library view menu.</Trans>
       </p>
-      <div className="rounded-xl border border-line bg-bg p-3.5" aria-hidden="true">
+      <div className="rounded-xl border border-line bg-bg p-3" aria-hidden="true">
         {view.layout === "grid" && (
-          <div className="flex flex-col gap-2.5">
-            {view.continuePlaying && <div className="h-9 rounded-lg border border-line bg-panel/90 px-3 py-2 flex items-center gap-2"><span className="h-2.5 w-20 rounded bg-accent/45" /><span className="ml-auto h-2 w-12 rounded bg-line-strong" /></div>}
+          <div className="flex flex-col gap-2">
+            {view.continuePlaying && <div className="flex h-7 items-center gap-2 rounded-lg border border-line bg-panel/90 px-2.5"><span className="h-2 w-20 rounded bg-accent/45" /><span className="ml-auto h-1.5 w-12 rounded bg-line-strong" /></div>}
             <div className="grid grid-cols-5 gap-2">
               {Array.from({ length: 5 }, (_, i) => (
-                <div key={i} className={`flex flex-col gap-1.5 rounded-lg border p-1.5 ${i === 0 ? "border-accent bg-panel" : "border-line bg-panel/70"}`}>
-                  <div className={`aspect-[2/3] rounded ${i === 0 ? "bg-accent/25" : "bg-field"}`} />
-                  <div className="h-2 w-4/5 rounded bg-line-strong" />
+                <div key={i} className={`flex flex-col gap-1 rounded-lg border p-1.5 ${i === 0 ? "border-accent bg-panel" : "border-line bg-panel/70"}`}>
+                  <div className={`aspect-[5/6] rounded ${i === 0 ? "bg-accent/25" : "bg-field"}`} />
+                  <div className="h-1.5 w-4/5 rounded bg-line-strong" />
                 </div>
               ))}
             </div>
@@ -655,7 +680,7 @@ function LookStep() {
               type="button"
               role="radio"
               aria-checked={checked}
-              className="add-choice flex w-full items-center justify-start gap-3 rounded-xl border border-line bg-panel px-4 py-3 text-left transition-colors hover:border-accent focus-visible:border-accent aria-checked:border-accent aria-checked:bg-accent-soft [&>svg]:shrink-0 [&>svg]:text-muted aria-checked:[&>svg]:text-accent"
+              className="add-choice flex w-full items-center justify-start gap-3 rounded-xl border border-line bg-panel px-3.5 py-2.5 text-left transition-colors hover:border-accent focus-visible:border-accent aria-checked:border-accent aria-checked:bg-accent-soft [&>svg]:shrink-0 [&>svg]:text-muted aria-checked:[&>svg]:text-accent"
               onClick={() => setLayout(layout)}
             >
               <Icon size={20} aria-hidden="true" />
@@ -668,16 +693,24 @@ function LookStep() {
         })}
       </div>
       {view.layout !== "sidebar" && (
-        <label className="flex cursor-pointer items-center gap-2.5 text-xs text-text-2">
-          <input
-            type="checkbox"
-            checked={view.continuePlaying}
-            onChange={(e) => setSettings((s) => ({ ...s, library: { ...s.library, continuePlaying: e.target.checked } }))}
-          />
-          <span>
-            <Trans>Show the Continue playing banner above my library</Trans>
-          </span>
-        </label>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-xl border border-line bg-panel px-3.5 py-2.5">
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-medium text-muted">{t`Banners`}</span>
+            <div className="inline-flex rounded-lg bg-field p-0.5" role="group" aria-label={t`Banners`}>
+              <button type="button" className={segBtn(!view.continuePlaying)} aria-pressed={!view.continuePlaying} onClick={() => patchLib({ continuePlaying: false })}>{t`Off`}</button>
+              <button type="button" className={segBtn(view.continuePlaying && !view.tallBanner)} aria-pressed={view.continuePlaying && !view.tallBanner} onClick={() => patchLib({ continuePlaying: true, tallBanner: false })}>{t`On`}</button>
+              <button type="button" className={segBtn(view.continuePlaying && view.tallBanner)} aria-pressed={view.continuePlaying && view.tallBanner} onClick={() => patchLib({ continuePlaying: true, tallBanner: true })}>{t`Tall`}</button>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-xs font-medium text-muted">{t`Card names`}</span>
+            <div className="inline-flex rounded-lg bg-field p-0.5" role="group" aria-label={t`Card names`}>
+              <button type="button" className={segBtn(!view.names)} aria-pressed={!view.names} onClick={() => patchLib({ names: false })}>{t`Off`}</button>
+              <button type="button" className={segBtn(view.names && view.namesInside)} aria-pressed={view.names && view.namesInside} onClick={() => patchLib({ names: true, namesInside: true })}>{t`Inside`}</button>
+              <button type="button" className={segBtn(view.names && !view.namesInside)} aria-pressed={view.names && !view.namesInside} onClick={() => patchLib({ names: true, namesInside: false })}>{t`Below`}</button>
+            </div>
+          </div>
+        </div>
       )}
     </>
   );

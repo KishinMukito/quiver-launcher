@@ -4,14 +4,23 @@
  * it), checks it and puts it where the game reads it. Play opens the dialog when the game still needs a copy.
  */
 import { useEffect, useRef, useState } from "react";
-import { ChevronDown, CircleCheck, Disc3, FolderOpen, FolderPlus, LoaderCircle, Play, ShieldCheck, TriangleAlert } from "lucide-react";
+import { ChevronDown, CircleCheck, CircleDashed, Disc3, FolderOpen, FolderPlus, LoaderCircle, Play, ShieldCheck, TriangleAlert, X } from "lucide-react";
 import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { Entry, SetupFile } from "@quiverlauncher/api";
 import { native, type CheckedCopy, type CopyProgress } from "./native";
 import { useLauncher, type Install, type OwnCopy } from "./store";
 import { Dialog } from "./library";
-import { copiesNeeded, copyFoldersFor, copyNeeded, delivered, EVERY_CONSOLE, rankCopies, setupFiles, sizeText, withCopyFolder } from "./own-copy";
+import { copiesNeeded, copyFoldersFor, copyNeeded, delivered, EVERY_CONSOLE, ezPillsHidden, ezSetupOff, rankCopies, setupFiles, sizeText, withCopyFolder } from "./own-copy";
+
+/** Shortens very long setup-file labels for compact hero chips. */
+function pillName(file: SetupFile) {
+  if (file.label.length <= 24) return file.label;
+  if (/\bbios\b/i.test(file.label)) return t`BIOS`;
+  if (/\brom\b/i.test(file.label)) return t`ROM`;
+  if (/\b(disc|disk|iso|cd|dvd)\b/i.test(file.label)) return t`disc image`;
+  return file.kind === "folder" ? t`game folder` : t`game file`;
+}
 
 const fileName = (path: string) => path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 const folderOf = (path: string) => path.slice(0, Math.max(0, path.length - fileName(path).length)).replace(/[\\/]+$/, "");
@@ -21,14 +30,15 @@ const folderOf = (path: string) => path.slice(0, Math.max(0, path.length - fileN
  * that opens the dialog to set it up or change it. More than two fold into one chip that shows them.
  */
 export function OwnCopyChips({ entry, install }: { entry: Entry; install: Install }) {
-  const { config, setUpCopy } = useLauncher();
-  const files = setupFiles(entry, config.os, install);
+  const { config, settings, setSettings, setUpCopy } = useLauncher();
+  const allFiles = setupFiles(entry, config.os, install);
+  const files = allFiles.filter((f) => f.required !== false || !settings.pillsDismissed?.includes(`${entry.id}/${f.id}`));
   const [gone, setGone] = useState<Set<string>>(new Set());
   const [open, setOpen] = useState(false);
   // A copy put in place before may have gone since: a drive unplugged, a file moved.
   useEffect(() => {
     let current = true;
-    const checks = files.map(async (f) => {
+    const checks = allFiles.map(async (f) => {
       const copy = install.copies?.[f.id];
       if (!copy || copy.yours || copy.wrong !== undefined) return null;
       // One unpacked from an archive is where it was unpacked, not the archive.
@@ -38,9 +48,13 @@ export function OwnCopyChips({ entry, install }: { entry: Entry; install: Instal
     void Promise.all(checks).then((ids) => current && setGone(new Set(ids.filter((id): id is string => !!id))));
     return () => void (current = false);
   }, [entry.id, install.copies]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!files.length) return null;
+  if (!files.length || ezSetupOff(settings, entry.id) || ezPillsHidden(settings, entry.id)) return null;
+  const dismissOptional = (fileId: string) => {
+    const key = `${entry.id}/${fileId}`;
+    setSettings((s) => ({ ...s, pillsDismissed: [...new Set([...(s.pillsDismissed ?? []), key])] }));
+  };
   const chip = (f: SetupFile) => {
-    const label = f.label;
+    const label = pillName(f);
     const given = install.copies?.[f.id];
     const wrong = given?.wrong !== undefined;
     const copy = wrong ? undefined : given;
@@ -55,20 +69,32 @@ export function OwnCopyChips({ entry, install }: { entry: Entry; install: Instal
           ? "ready text-text-2 shadow-[inset_0_0_0_1px_var(--line-strong)] [.has-art_&]:text-[#eef3f8]"
           : "text-text-2 shadow-[inset_0_0_0_1px_var(--line-strong)] [.has-art_&]:text-[#eef3f8]";
     return (
-      <button
-        key={f.id}
-        className={`own-copy-chip inline-flex min-h-[34px] items-center gap-[7px] rounded-full px-3.5 py-0 text-sm whitespace-nowrap [.has-art_&]:bg-[rgb(12_17_25/0.66)] [.has-art_&]:backdrop-blur-[8px] [[data-tv]_&]:min-h-10 [[data-tv]_&]:px-4 [[data-tv]_&]:text-base ${chipTone}`}
-        title={`${label}: ${state} ${action}`}
-        aria-label={`${label}: ${state} ${action}`}
-        onClick={() => setUpCopy({ id: entry.id, fileId: f.id })}
-      >
-        {tone === "needed" ? <TriangleAlert size={15} aria-hidden="true" /> : <Disc3 size={15} aria-hidden="true" className={tone === "ready" ? "text-green" : undefined} />}
-        <span className="own-copy-name max-w-[220px] overflow-hidden text-ellipsis whitespace-nowrap">
-          {tone === "needed" && !missing ? (/^your\b/i.test(label) ? t`Needs ${label.charAt(0).toLowerCase() + label.slice(1)}` : t`Needs your ${label}`) : label}
-        </span>
-        {tone !== "needed" && <span className={`own-copy-state ${tone === "ready" ? "text-green" : "text-muted"}`}>{chipState(f, copy)}</span>}
-        {tone === "ready" && <CircleCheck size={14} aria-hidden="true" className="text-green" />}
-      </button>
+      <span key={f.id} className="inline-flex items-center gap-0.5">
+        <button
+          className={`own-copy-chip inline-flex min-h-[34px] items-center gap-[7px] rounded-full px-3.5 py-0 text-sm whitespace-nowrap [.has-art_&]:bg-[rgb(12_17_25/0.66)] [.has-art_&]:backdrop-blur-[8px] [[data-tv]_&]:min-h-10 [[data-tv]_&]:px-4 [[data-tv]_&]:text-base ${chipTone}`}
+          title={`${f.label}: ${state} ${action}`}
+          aria-label={`${f.label}: ${state} ${action}`}
+          onClick={() => setUpCopy({ id: entry.id, fileId: f.id })}
+        >
+          {tone === "needed" ? <TriangleAlert size={15} aria-hidden="true" /> : <Disc3 size={15} aria-hidden="true" className={tone === "ready" ? "text-green" : undefined} />}
+          <span className="own-copy-name max-w-[220px] overflow-hidden text-ellipsis whitespace-nowrap">
+            {tone === "needed" && !missing ? (/^your\b/i.test(label) ? t`Needs ${label.charAt(0).toLowerCase() + label.slice(1)}` : t`Needs your ${label}`) : label}
+          </span>
+          {tone !== "needed" && <span className={`own-copy-state ${tone === "ready" ? "text-green" : "text-muted"}`}>{chipState(f, copy)}</span>}
+          {tone === "ready" && <CircleCheck size={14} aria-hidden="true" className="text-green" />}
+        </button>
+        {f.required === false && !copy && (
+          <button
+            type="button"
+            className="grid size-6 place-items-center rounded-full text-muted hover:bg-field-hover hover:text-strong"
+            title={t`Hide optional file`}
+            aria-label={t`Hide optional ${f.label}`}
+            onClick={() => dismissOptional(f.id)}
+          >
+            <X size={12} aria-hidden="true" />
+          </button>
+        )}
+      </span>
     );
   };
   if (files.length <= 2) return <>{files.map(chip)}</>;
@@ -589,19 +615,126 @@ export function OwnCopyPrompt() {
                 {t`Cancel`}
               </button>
             </div>
-            {/* Set up the game's own way already (its readme's steps, another version that runs): no more asking at Play. */}
+            {/* Set up the game's own way already, or disable Easy setup for this app only. */}
             {!copy?.yours && !busy && (
-              <button
-                className="link-button own-copy-already mt-3.5 inline-flex min-h-0 w-auto cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-[13px] text-accent underline hover:text-strong focus-visible:text-strong"
-                onClick={setUpAlready}
-              >
-                <CircleCheck size={14} aria-hidden="true" /> {t({ message: "I've already set it up / I'll do it myself, don't ask again", comment: "Button: the player set up their copy of the game themselves, or will do it themselves" })}
-              </button>
+              <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2">
+                <button
+                  className="link-button own-copy-already inline-flex min-h-0 w-auto cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-[13px] text-accent underline hover:text-strong focus-visible:text-strong"
+                  onClick={setUpAlready}
+                >
+                  <CircleCheck size={14} aria-hidden="true" /> {t({ message: "I've already set it up / I'll do it myself, don't ask again", comment: "Button: the player set up their copy of the game themselves, or will do it themselves" })}
+                </button>
+                <button
+                  type="button"
+                  className="link-button inline-flex min-h-0 w-auto cursor-pointer items-center gap-1.5 border-0 bg-transparent p-0 text-xs text-muted hover:text-strong hover:underline"
+                  onClick={() => {
+                    setSettings((s) => ({ ...s, easySetupOff: [...new Set([...(s.easySetupOff ?? []), entry.id])] }));
+                    close();
+                  }}
+                >
+                  <Trans>Never offer Easy setup for this app</Trans>
+                </button>
+              </div>
             )}
             {handled.length + queue.length > 1 && <p className="muted small text-xs text-muted">{t`${handled.length + 1} of ${handled.length + queue.length}`}</p>}
           </>
         )}
       </div>
     </Dialog>
+  );
+}
+
+/** Flat Easy setup management rows inside an app's Manage → Setup card (no extra nested panel). */
+export function EasySetupPanel({ entry, install }: { entry: Entry; install: Install }) {
+  const { config, settings, setSettings, setCopy, setUpCopy } = useLauncher();
+  const files = setupFiles(entry, config.os, install);
+  if (!files.length) return null;
+  const appOff = Boolean(settings.easySetupOff?.includes(entry.id));
+  const pillsHidden = Boolean(settings.setupPillsHidden?.includes(entry.id));
+  const toggleAppOff = (off: boolean) =>
+    setSettings((s) => ({
+      ...s,
+      easySetupOff: off ? [...new Set([...(s.easySetupOff ?? []), entry.id])] : s.easySetupOff?.filter((x) => x !== entry.id),
+    }));
+  const togglePillsHidden = (hide: boolean) =>
+    setSettings((s) => ({
+      ...s,
+      setupPillsHidden: hide ? [...new Set([...(s.setupPillsHidden ?? []), entry.id])] : s.setupPillsHidden?.filter((x) => x !== entry.id),
+    }));
+  return (
+    <div className="easy-setup-panel mt-3 grid gap-2.5 border-t border-line pt-3">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] font-semibold tracking-[0.06em] text-muted uppercase">
+          <Trans>Easy setup files</Trans>
+        </span>
+      </div>
+      <div className="grid divide-y divide-line">
+        {files.map((f) => {
+          const copy = install.copies?.[f.id];
+          const ready = Boolean(copy && copy.wrong === undefined);
+          return (
+            <div key={f.id} className="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-0 last:pb-0">
+              <div className="flex min-w-0 items-start gap-2">
+                {ready ? (
+                  <CircleCheck size={15} className="mt-0.5 shrink-0 text-green" aria-hidden="true" />
+                ) : copy?.wrong !== undefined ? (
+                  <TriangleAlert size={15} className="mt-0.5 shrink-0 text-caution" aria-hidden="true" />
+                ) : (
+                  <CircleDashed size={15} className="mt-0.5 shrink-0 text-muted" aria-hidden="true" />
+                )}
+                <div className="min-w-0">
+                  <div className="text-[13px] font-medium text-fg">{f.label}</div>
+                  <div className="truncate font-mono text-xs text-muted">
+                    {copy?.yours ? t`Set up by you` : copy?.placed || copy?.path ? fileName(copy.placed ?? copy.path) : f.required === false ? t`Optional` : t`Not set up yet`}
+                  </div>
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  className="inline-flex h-8 items-center rounded-lg bg-field px-2.5 text-xs font-medium text-fg hover:bg-field-hover hover:text-strong"
+                  onClick={() => setUpCopy({ id: entry.id, fileId: f.id })}
+                >
+                  {ready ? t`Change` : t`Set up`}
+                </button>
+                {copy && (
+                  <button
+                    type="button"
+                    className="inline-flex h-8 items-center rounded-lg bg-field px-2.5 text-xs font-medium text-muted hover:bg-field-hover hover:text-strong"
+                    onClick={() => setCopy(entry.id, f.id, undefined)}
+                  >
+                    <Trans>Clear</Trans>
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      <div className="grid gap-1.5 border-t border-line pt-2.5 text-[13px]">
+        <label className="flex cursor-pointer items-center justify-between gap-3 text-text-2">
+          <span>
+            <Trans>Show setup chips beside Play</Trans>
+          </span>
+          <input
+            type="checkbox"
+            checked={!pillsHidden && !settings.ezPillsHidden}
+            disabled={appOff || Boolean(settings.ezSetupNever) || Boolean(settings.ezPillsHidden)}
+            onChange={(e) => togglePillsHidden(!e.target.checked)}
+          />
+        </label>
+        <label className="flex cursor-pointer items-center justify-between gap-3 text-text-2">
+          <span>
+            <Trans>Never offer Easy setup for this app</Trans>
+          </span>
+          <input
+            type="checkbox"
+            checked={appOff || Boolean(settings.ezSetupNever)}
+            disabled={Boolean(settings.ezSetupNever)}
+            onChange={(e) => toggleAppOff(e.target.checked)}
+          />
+        </label>
+      </div>
+    </div>
   );
 }

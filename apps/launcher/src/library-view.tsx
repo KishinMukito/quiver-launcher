@@ -9,7 +9,7 @@ import { GameTile, LibraryTile } from "./library-tile";
 import { Popover } from "./library";
 import { SettingsGroup } from "./settings-heading";
 import { BackgroundOptions } from "./library-background-setting";
-import { WrapText, Heading, AlignLeft, Tag, ThumbsUp, CalendarClock, RefreshCw, Monitor, Bot, CircleCheck, CircleArrowUp, Globe, SlidersHorizontal, Image as ImageIcon, Blend, AppWindow, Play, CircleOff, Sparkles, Circle, Waves, Palette, MousePointer2, Droplets, SunDim, Hash, Search, Pin, ListChecks, Type, GalleryHorizontal, ListVideo, SquareStack, ArrowDownToLine, PanelBottom, SquareDashed, Folder, CaseSensitive, Check, Group, ChevronDown, EyeOff, Gamepad2, Ghost, Layers, Grid2x2, Grid3x3, LayoutGrid, List, PanelLeft, PanelTop, RectangleHorizontal, RectangleVertical, Square, MousePointerClick, PaintBucket, Layers2, Gauge, Repeat } from "lucide-react";
+import { WrapText, Heading, AlignLeft, Tag, ThumbsUp, CalendarClock, RefreshCw, Monitor, Bot, CircleCheck, CircleArrowUp, Globe, SlidersHorizontal, Image as ImageIcon, Blend, AppWindow, Play, CircleOff, Sparkles, Circle, Waves, Palette, MousePointer2, Droplets, SunDim, Hash, Search, Pin, ListChecks, Type, GalleryHorizontal, Gamepad, ListVideo, SquareStack, ArrowDownToLine, PanelBottom, SquareDashed, Folder, CaseSensitive, Check, Group, ChevronDown, EyeOff, Gamepad2, Ghost, Layers, Grid2x2, Grid3x3, LayoutGrid, List, PanelLeft, PanelTop, RectangleHorizontal, RectangleVertical, Square, MousePointerClick, PaintBucket, Layers2, Gauge, Repeat, MoveHorizontal, ExternalLink } from "lucide-react";
 import { msg, plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { MessageDescriptor } from "@lingui/core";
@@ -26,6 +26,12 @@ import { libraryGridClass, libraryGridStyle, CARD_FONTS, cardFontFamily, CARD_IM
 import { usePads } from "./pad-hints";
 import { padUsed, setPadUsed, watchPadUsed } from "./pad-used";
 import { enterLibrary } from "./library-entrance";
+import { forLayout, savePart } from "./layout-settings";
+import { lookViewFor } from "./look-own";
+import { OptionText } from "./settings-heading";
+
+/** Dispatched from Library look popover to jump straight to Settings → UI → Library look or Cards – Library. */
+export const LOOK_SETTINGS = "quiver-look-settings";
 
 const VIEW_SWITCH_CLASS =
   "m-0 h-5 w-9 flex-none cursor-pointer appearance-none rounded-full bg-line-strong bg-[image:radial-gradient(circle,#fff_6px,transparent_6.5px)] bg-size-[20px_20px] bg-left bg-no-repeat transition-[background-position,background-color] duration-150 ease-in-out checked:bg-[color-mix(in_srgb,var(--accent)_85%,#000)] checked:bg-right focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-45";
@@ -136,7 +142,7 @@ export function useLibraryView() {
     };
   }, [target]); // eslint-disable-line react-hooks/exhaustive-deps
   const shown = layoutNow === saved.layout ? saved : { ...saved, layout: layoutNow };
-  const view = shown;
+  const view = lookViewFor(settings, layoutNow, shown);
   return {
     view,
     /** The layout picked, at once: `view`'s follows it after the page's fade. */
@@ -608,7 +614,7 @@ export function ViewOptions({ groups, inSettings, part }: { groups?: boolean; in
       {/* The window's title, with its icon, over its sections' buttons (a sheet has its own title bar instead: app.css). */}
       {!inSettings && (
         <div className="view-options-title col-span-full -order-10 mx-0.5 mb-1.5 flex min-h-[34px] items-center justify-between gap-3 in-[.sheet]:invisible in-[.sheet]:m-0 in-[.sheet]:h-0 in-[.sheet]:min-h-0 in-[.sheet]:overflow-hidden">
-          <span className='view-options-name flex items-center gap-2.5 font-["Segoe_UI_Variable_Display","Segoe_UI_Variable_Text","SF_Pro_Display","Inter",system-ui,sans-serif] text-[17px] leading-none font-medium tracking-[-0.01em] text-strong' aria-hidden="true">
+          <span className="view-options-name flex items-center gap-2.5 text-base leading-none font-semibold tracking-[-0.01em] text-strong" aria-hidden="true">
             <span className="view-options-icon grid size-7 shrink-0 place-items-center rounded-lg bg-[color-mix(in_srgb,var(--accent)_16%,transparent)] text-accent">
               <SlidersHorizontal size={15} />
             </span>
@@ -793,7 +799,7 @@ export function ViewOptions({ groups, inSettings, part }: { groups?: boolean; in
             tip={t({ message: "What a click on a card does: open its app page, press its Play or Install button, or nothing. The buttons that show on hover work whichever you pick.", comment: "Tooltip in the library's View options: Clicking a card" })}
           />
           <Choice
-            label={t({ message: "Button colour", comment: "Library view option: the colour of a card's Play or Install button (dark or blue)" })}
+            label={t({ message: "Main button colour", comment: "Library view option: the colour of a card's Play or Install button (dark or blue)" })}
             labelIcon={<PaintBucket size={15} aria-hidden="true" />}
             options={CARD_BUTTONS}
             value={view.cardButton}
@@ -803,6 +809,7 @@ export function ViewOptions({ groups, inSettings, part }: { groups?: boolean; in
           <LevelSlider label={t({ message: "Darken on hover", comment: "Library view option: how much a card's picture darkens when the pointer is over it (4 steps)" })} icon={<SunDim size={14} aria-hidden="true" />} value={view.hoverDarken} onChange={(hoverDarken) => set({ hoverDarken })} />
           <LevelSlider label={t({ message: "Blur on hover", comment: "Library view option: how much a card's picture blurs when the pointer is over it (4 steps)" })} icon={<Droplets size={14} aria-hidden="true" />} value={view.hoverBlur} onChange={(hoverBlur) => set({ hoverBlur })} />
           <LevelSlider label={t({ message: "Colour on hover", comment: "Library view option: how grey the cards but the one under the pointer are (4 steps; at 0 all in colour)" })} icon={<Palette size={14} aria-hidden="true" />} value={view.hoverColour} onChange={(hoverColour) => set({ hoverColour })} />
+          <LookScrollOptions layout={layout} />
         </ViewSection>
       )}
       {/* The List layout's own options: in Settings under Cards – Library, and in the popover in a List section of their own. */}
@@ -915,6 +922,18 @@ export function ViewOptions({ groups, inSettings, part }: { groups?: boolean; in
           <BackgroundOptions disabled={backgroundMode(settings) !== "picture"} />
         </ViewSection>
       )}
+      {!inSettings && (
+        <div className="col-span-full mt-2 flex justify-end border-t border-line pt-2">
+          <button
+            type="button"
+            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-link transition-colors hover:bg-field-hover hover:underline"
+            onClick={() => window.dispatchEvent(new CustomEvent(LOOK_SETTINGS, { detail: openSection?.startsWith("card-") ? "library-cards" : "library-look" }))}
+          >
+            <ExternalLink size={13} aria-hidden="true" />
+            <Trans comment="Link at the bottom of the Library look popover: opens the full Library look section in Settings">Open in Settings</Trans>
+          </button>
+        </div>
+      )}
     </div>
   );
   return <OneOpen.Provider value={{ open: openSection, setOpen: setOpenSection, remember: !inSettings, ...(inSettings ? { hover: hoverSection, setHover: setHoverSection } : {}) }}>{list}</OneOpen.Provider>;
@@ -931,18 +950,84 @@ export function usePlatforms() {
   };
 }
 
+/** Banner scroll setting synced between Library look and Settings → Navigation → Mouse. */
+export function useBannerScroll(layout?: LibraryView["layout"]) {
+  const { settings, setSettings } = useLauncher();
+  const { view, set } = useLibraryView();
+  const active = layout ? lookViewFor(settings, layout).bannerScroll : view.bannerScroll;
+  return {
+    value: active,
+    set: (bannerScroll: LibraryView["bannerScroll"]) => {
+      if (!layout) return set({ bannerScroll });
+      setSettings({ ...settings, library: savedView({ ...viewOf(settings.library), bannerScroll }) });
+    },
+  };
+}
+
+/** Inline row & banner scroll controls shared inside Library look → Card hover. */
+function LookScrollOptions({ layout }: { layout: LibraryView["layout"] }) {
+  const { settings, setSettings } = useLauncher();
+  const rows = forLayout(settings, layout);
+  const mode = rows.rowWheelVertical ? "ignore" : rows.rowWheelCards ? "card" : "row";
+  const setRowMode = (next: "ignore" | "row" | "card") => {
+    const updated: Settings = {
+      ...rows,
+      rowWheelVertical: next === "ignore" ? true : undefined,
+      rowWheelCards: next === "card" ? true : undefined,
+    };
+    setSettings(savePart(settings, updated, "rows", settings.layoutOwn?.[layout]?.rows ? layout : "global"));
+  };
+  const setCardHover = (off: boolean) => {
+    const updated: Settings = { ...rows, rowHoverOff: off ? true : undefined };
+    setSettings(savePart(settings, updated, "rows", settings.layoutOwn?.[layout]?.rows ? layout : "global"));
+  };
+  return (
+    <div className="mt-2 grid gap-1.5 border-t border-line pt-2">
+      <Choice
+        label={t({ message: "On Row Scroll", comment: "Setting: what scrolling the mouse wheel over a horizontal library row does" })}
+        labelIcon={<MoveHorizontal size={15} aria-hidden="true" />}
+        options={[
+          ["ignore", msg({ message: "Ignore", comment: "On Row Scroll option: scroll the page vertically instead of horizontally" })],
+          ["row", msg({ message: "Entire row", comment: "On Row Scroll option: slide the row along several cards at a time" })],
+          ["card", msg({ message: "Card by card", comment: "On Row Scroll option: step one card at a time" })],
+        ]}
+        value={mode}
+        onChange={setRowMode}
+      />
+      <fieldset className={VIEW_FIELDSET_CLASS} disabled={mode === "ignore"}>
+        <Choice
+          label={t({ message: "On Card", comment: "Setting under On Row Scroll: what hovering a card in a row does" })}
+          options={[
+            ["activate", msg({ message: "Activate", comment: "On Card option: hovering a card selects/enlarges it" })],
+            ["nothing", msg({ message: "Nothing", comment: "On Card option: hovering a card does not select it" })],
+          ]}
+          value={rows.rowHoverOff ? "nothing" : "activate"}
+          onChange={(v) => setCardHover(v === "nothing")}
+        />
+      </fieldset>
+    </div>
+  );
+}
+
 /**
  * A box for each platform, at least one ticked; in the library's platform menu and in Settings. In the library's, by
  * each platform not ticked, how many of its apps ticking it would show (`hidden`), rather than a line under its filters.
  */
-export function PlatformChoice({ onChange, hidden }: { onChange?: () => void; hidden?: Partial<Record<Platform, number>> }) {
+export function PlatformChoice({ onChange, hidden, inSettings }: { onChange?: () => void; hidden?: Partial<Record<Platform, number>>; inSettings?: boolean }) {
   const { platforms, picked, set } = usePlatforms();
   const change = (next: Platform[]) => (set(next), onChange?.());
   return (
     <div className="view-choice platform-choice grid gap-1.5">
-      <span className="view-label shrink-0 text-[11px] font-semibold tracking-[0.06em] text-text-3 uppercase">
-        <Trans comment="Above a box for each platform (Windows, macOS, Linux, Android): the library lists apps for the ones ticked">Show apps for</Trans>
-      </span>
+      {inSettings ? (
+        <OptionText
+          name={<Trans comment="Above a box for each platform (Windows, macOS, Linux, Android): the library lists apps for the ones ticked">Show apps for</Trans>}
+          description={<Trans>Apps installed here always show.</Trans>}
+        />
+      ) : (
+        <span className="view-label shrink-0 text-[11px] font-semibold tracking-[0.06em] text-text-3 uppercase">
+          <Trans comment="Above a box for each platform (Windows, macOS, Linux, Android): the library lists apps for the ones ticked">Show apps for</Trans>
+        </span>
+      )}
       {PLATFORMS.map((os) => {
         const on = platforms.includes(os);
         const Icon = OS_ICONS[os];
@@ -951,8 +1036,10 @@ export function PlatformChoice({ onChange, hidden }: { onChange?: () => void; hi
           <label key={os} className={viewToggleClass(on, { disabled: on && platforms.length === 1 })}>
             {/* The last one ticked stays: a library of no platform's apps would be empty. */}
             <input className={VIEW_SWITCH_CLASS} type="checkbox" checked={on} disabled={on && platforms.length === 1} onChange={() => change(on ? platforms.filter((p) => p !== os) : [...platforms, os])} />
-            <Icon className="shrink-0 text-muted" aria-hidden />
-            {OS_NAMES[os]}
+            <span className="inline-flex min-w-0 items-center gap-2">
+              <Icon className="shrink-0 text-muted" aria-hidden />
+              {OS_NAMES[os]}
+            </span>
             {count > 0 && (
               <span className="platform-count ml-auto min-w-5 rounded-full bg-field px-[7px] py-px text-center text-xs font-semibold text-text-2">
                 <span aria-hidden="true">{count}</span>
@@ -962,9 +1049,11 @@ export function PlatformChoice({ onChange, hidden }: { onChange?: () => void; hi
           </label>
         );
       })}
-      <p className="muted platform-hint mt-0.5 mb-0 text-xs text-muted in-[.view-panel]:[contain:inline-size]">
-        <Trans>Apps installed here always show.</Trans>
-      </p>
+      {!inSettings && (
+        <p className="muted platform-hint mt-0.5 mb-0 text-xs text-muted in-[.view-panel]:[contain:inline-size]">
+          <Trans>Apps installed here always show.</Trans>
+        </p>
+      )}
       {picked && (
         <button type="button" className="text-button justify-self-start p-0 text-[13px] text-link hover:underline" onClick={() => change([])}>
           <Trans comment="Puts the library's platforms back to this device's own">Just this device's</Trans>
@@ -1003,7 +1092,7 @@ const CARD_CLICK_ICONS: Record<CardClick, ReactNode> = {
   play: <Play size={15} aria-hidden="true" />,
   none: <CircleOff size={15} aria-hidden="true" />,
 };
-const LAYOUT_ICONS: Record<LibraryView["layout"], ReactNode> = { grid: <LayoutGrid size={15} aria-hidden="true" />, row: <GalleryHorizontal size={15} aria-hidden="true" />, sidebar: <List size={15} aria-hidden="true" /> };
+const LAYOUT_ICONS: Record<LibraryView["layout"], ReactNode> = { grid: <LayoutGrid size={15} aria-hidden="true" />, row: <Gamepad size={15} aria-hidden="true" />, sidebar: <List size={15} aria-hidden="true" /> };
 const PLAYLISTS_ICONS: Record<PlaylistsPlace, ReactNode> = { top: <PanelTop size={15} aria-hidden="true" />, side: <PanelLeft size={15} aria-hidden="true" />, none: <EyeOff size={15} aria-hidden="true" /> };
 const IMAGE_ICONS: Record<CardImage, ReactNode> = {
   cover: <RectangleHorizontal size={15} aria-hidden="true" />,
@@ -1530,6 +1619,17 @@ function LibraryLookPreview() {
                 ))}
               </span>
               <span className="look-list-page flex-1 rounded-md bg-[color-mix(in_srgb,var(--strong)_6%,transparent)]" />
+            </span>
+          ) : view.layout === "row" ? (
+            <span className="look-row mt-auto flex items-end gap-1.5 pt-2">
+              {[0, 1, 2, 3, 4].map((n) => (
+                <span
+                  key={n}
+                  className={`flex-1 rounded-[5px] transition-colors duration-[250ms] ${n === 2 ? "h-16 ring-1 ring-accent" : "h-10"} ${
+                    lit === "layout" ? "bg-[color-mix(in_srgb,var(--accent)_40%,transparent)]" : n === 2 ? "bg-[color-mix(in_srgb,var(--accent)_24%,transparent)]" : "bg-[color-mix(in_srgb,var(--strong)_10%,transparent)]"
+                  }`}
+                />
+              ))}
             </span>
           ) : (
             <span className="look-cards grid min-h-0 flex-1 grid-cols-6 gap-1.5">

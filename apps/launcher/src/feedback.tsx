@@ -4,13 +4,13 @@
  * signing in comes first).
  */
 import { useEffect, useRef, useState } from "react";
-import { BadgeCheck, ChevronDown, CircleCheck, MessageSquare, MessageSquarePlus, Pencil, TriangleAlert } from "lucide-react";
+import { BadgeCheck, ChevronDown, CircleCheck, History, MessageSquare, MessageSquarePlus, Pencil, TriangleAlert } from "lucide-react";
 import { msg, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { MessageDescriptor } from "@lingui/core";
 import { i18n } from "@quiverlauncher/i18n";
 import { tierOf, type Entry, type Feedback, type FeedbackSpecs, type FeedbackTier, type Page, type Release } from "@quiverlauncher/api";
-import { OS_NAMES, Score, fullDate } from "@quiverlauncher/ui";
+import { OS_NAMES, PlatformIcons, Score, fullDate } from "@quiverlauncher/ui";
 import {
   FeedbackFilterBar,
   HowItRunsCard,
@@ -20,6 +20,7 @@ import {
   ResultBadge,
   ReviewAvatar,
   SpecsLine,
+  devicesOf,
 } from "@quiverlauncher/ui/feedback";
 import { useLauncher } from "./store";
 import { useAccount } from "./account";
@@ -44,6 +45,29 @@ const ownStatus = (own: Feedback) =>
 
 /** The release a player tried, among the facts under their name. */
 const testedOn = (version: string) => t({ message: `tested on ${version}`, comment: "Under a player's name on their feedback, after the date and platform" });
+
+/** Normalizes a GPU name to its vendor + model family so "Similar PC" matches comparable hardware. */
+function gpuFamily(gpu: string | undefined): string | null {
+  if (!gpu) return null;
+  const g = gpu.toLowerCase();
+  const num = g.match(/\b(\d{3,5})\b/)?.[1];
+  if (/nvidia|geforce|rtx|gtx/.test(g)) return num ? `nvidia:${num.slice(0, 2)}` : "nvidia";
+  if (/radeon|amd/.test(g)) return num ? `amd:${num.slice(0, 2)}` : "amd";
+  if (/intel|arc|iris|uhd/.test(g)) return num ? `intel:${num.slice(0, 2)}` : "intel";
+  if (/apple\s+m\d/.test(g)) return g.match(/apple\s+m\d/)?.[0] ?? "apple";
+  return null;
+}
+
+const GLOBAL_FILTERS_KEY = "quiver-review-filters-global";
+type SavedFilters = { myOsOnly?: boolean; myVersionOnly?: boolean; writtenOnly?: boolean; repliedOnly?: boolean; similarPcOnly?: boolean; hideFixed?: boolean; sortOrder?: "newest" | "oldest" };
+function readGlobalFilters(): SavedFilters | null {
+  try {
+    const raw = localStorage.getItem(GLOBAL_FILTERS_KEY);
+    return raw ? (JSON.parse(raw) as SavedFilters) : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * The player's own feedback on an app, one for each platform they said how it ran on, newest first (`mine`), and the
@@ -237,20 +261,42 @@ export function FeedbackTab({
   const { user } = useAccount();
   const install = installs[entry.id];
   const installedVersion = install && !install.local && install.version ? install.version : undefined;
+  const [mySpecs, setMySpecs] = useState<FeedbackSpecs | undefined>();
+  useEffect(() => {
+    let live = true;
+    void pcSpecs(config).then((s) => live && setMySpecs(s ?? undefined), () => {});
+    return () => void (live = false);
+  }, [config]);
+  const initialSaved = readGlobalFilters();
+  const [globalFilters, setGlobalFilters] = useState(Boolean(initialSaved));
   const [tierFilter, setTierFilter] = useState<Result | "all">(initialFilter);
-  const [myOsOnly, setMyOsOnly] = useState(false);
-  const [myVersionOnly, setMyVersionOnly] = useState(false);
-  const [writtenOnly, setWrittenOnly] = useState(false);
-  const [repliedOnly, setRepliedOnly] = useState(false);
-  const [sortOrder, setSortOrder] = useState<"newest" | "oldest">("newest");
+  const [myOsOnly, setMyOsOnly] = useState(Boolean(initialSaved?.myOsOnly));
+  const [myVersionOnly, setMyVersionOnly] = useState(Boolean(initialSaved?.myVersionOnly));
+  const [writtenOnly, setWrittenOnly] = useState(Boolean(initialSaved?.writtenOnly));
+  const [repliedOnly, setRepliedOnly] = useState(Boolean(initialSaved?.repliedOnly));
+  const [similarPcOnly, setSimilarPcOnly] = useState(Boolean(initialSaved?.similarPcOnly));
+  const [hideFixed, setHideFixed] = useState(Boolean(initialSaved?.hideFixed));
+  const [sortOrder, setSortOrder] = useState<"newest" | "oldest">(initialSaved?.sortOrder ?? "newest");
+  useEffect(() => {
+    if (!globalFilters) return;
+    try {
+      localStorage.setItem(GLOBAL_FILTERS_KEY, JSON.stringify({ myOsOnly, myVersionOnly, writtenOnly, repliedOnly, similarPcOnly, hideFixed, sortOrder }));
+    } catch {
+      /* ignore storage errors */
+    }
+  }, [globalFilters, myOsOnly, myVersionOnly, writtenOnly, repliedOnly, similarPcOnly, hideFixed, sortOrder]);
   useEffect(() => {
     setTierFilter(initialFilter);
-    setMyOsOnly(false);
-    setMyVersionOnly(false);
-    setWrittenOnly(false);
-    setRepliedOnly(false);
-    setSortOrder("newest");
-  }, [initialFilter, entry.slug]);
+    if (!globalFilters) {
+      setMyOsOnly(false);
+      setMyVersionOnly(false);
+      setWrittenOnly(false);
+      setRepliedOnly(false);
+      setSimilarPcOnly(false);
+      setHideFixed(false);
+      setSortOrder("newest");
+    }
+  }, [initialFilter, entry.slug]); // eslint-disable-line react-hooks/exhaustive-deps
   // The first page, when it was asked ahead (app-memory.ts's prefetchReviews), drawn as the tab opens.
   const kept = keptAnswer<Page<Feedback>>(appKey.reviews(entry.slug));
   const [list, setList] = useState<Feedback[] | undefined>(() => kept?.items);
@@ -292,19 +338,28 @@ export function FeedbackTab({
   const minor = entry.reportMinor ?? 0;
   const counts: Record<Result, number> = { runs: entry.recommended ?? 0, minor, major: issues - minor, broken: entry.reportBroken ?? 0 };
   const totalReports = counts.runs + issues + counts.broken;
+  const myDevices = devicesOf(mySpecs);
+  const myGpu = gpuFamily(mySpecs?.gpu);
+  const matchesSimilarPc = (review: Feedback) => {
+    if (myDevices.length) return devicesOf(review.specs, review.body).some((d) => myDevices.includes(d));
+    if (myGpu) return gpuFamily(review.specs?.gpu) === myGpu;
+    return review.platform === config.os;
+  };
   const matchesFilter = (review: Feedback) => {
     if (tierFilter !== "all" && tierOf(review) !== tierFilter) return false;
     if (myOsOnly && review.platform !== config.os) return false;
     if (myVersionOnly && (!installedVersion || bare(review.version ?? "") !== bare(installedVersion))) return false;
     if (writtenOnly && !review.body.trim()) return false;
     if (repliedOnly && !review.replies?.length) return false;
+    if (similarPcOnly && !matchesSimilarPc(review)) return false;
     return true;
   };
   const ordered = (items: Feedback[]) => (sortOrder === "oldest" ? [...items].sort((a, b) => a.createdAt - b.createdAt) : items);
   const ownIds = new Set(user && own && mine ? mine.map((r) => r.id) : []);
   const activeReviews = ordered(list?.filter((r) => !ownIds.has(r.id) && !r.fixed && matchesFilter(r)) ?? []);
-  const fixedReviews = ordered(list?.filter((r) => !ownIds.has(r.id) && r.fixed && matchesFilter(r)) ?? []);
-  const hasAnyExtraFilter = myOsOnly || myVersionOnly || writtenOnly || repliedOnly;
+  const fixedReviews = hideFixed ? [] : ordered(list?.filter((r) => !ownIds.has(r.id) && r.fixed && matchesFilter(r)) ?? []);
+  const hasAnyFixed = Boolean(list?.some((r) => !ownIds.has(r.id) && r.fixed));
+  const hasAnyExtraFilter = myOsOnly || myVersionOnly || writtenOnly || repliedOnly || similarPcOnly || hideFixed;
   const hasAnyFilter = tierFilter !== "all" || hasAnyExtraFilter;
   const showSmartFilters = Boolean((list && list.length >= 2) || hasAnyExtraFilter);
   const hasReplies = Boolean(list?.some((r) => r.replies?.length));
@@ -314,6 +369,21 @@ export function FeedbackTab({
     setMyVersionOnly(false);
     setWrittenOnly(false);
     setRepliedOnly(false);
+    setSimilarPcOnly(false);
+    setHideFixed(false);
+  };
+  const toggleGlobalFilters = () => {
+    setGlobalFilters((on) => {
+      const next = !on;
+      if (!next) {
+        try {
+          localStorage.removeItem(GLOBAL_FILTERS_KEY);
+        } catch {
+          /* ignore */
+        }
+      }
+      return next;
+    });
   };
   return (
     <section className="feedback flex flex-col" aria-label={t`Player feedback`}>
@@ -379,17 +449,29 @@ export function FeedbackTab({
                           </span>
                         )}
                       </strong>
-                      <small className="text-[11px] text-muted">
-                        {[fullDate(review.createdAt), review.platform && OS_NAMES[review.platform], review.version && testedOn(review.version)]
-                          .filter(Boolean)
-                          .join(" · ")}
+                      <small className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
+                        <span>{fullDate(review.createdAt)}</span>
+                        {review.platform && (
+                          <span className="inline-flex items-center gap-1" title={OS_NAMES[review.platform]}>
+                            <span>·</span>
+                            <PlatformIcons os={[review.platform]} />
+                            <span>{OS_NAMES[review.platform]}</span>
+                          </span>
+                        )}
+                        {review.version && (
+                          <span className="inline-flex items-center gap-1">
+                            <span>·</span>
+                            <History size={11} className="shrink-0" aria-hidden="true" />
+                            <span>{testedOn(review.version)}</span>
+                          </span>
+                        )}
                       </small>
                     </div>
                   </div>
                   <ResultBadge result={tierOf(review)} />
                 </div>
                 {review.body && <p className="review-body mt-4 mb-0 whitespace-pre-wrap text-[13px] text-text-3 [overflow-wrap:anywhere]">{review.body}</p>}
-                <SpecsLine specs={review.specs} specsPublic={review.specsPublic} />
+                <SpecsLine specs={review.specs} body={review.body} specsPublic={review.specsPublic} />
               </article>
             ))}
           </div>
@@ -443,6 +525,13 @@ export function FeedbackTab({
             hasReplies={hasReplies}
             repliedOnly={repliedOnly}
             onRepliedToggle={() => setRepliedOnly((v) => !v)}
+            similarPcOnly={similarPcOnly}
+            onSimilarPcToggle={mySpecs ? () => setSimilarPcOnly((v) => !v) : undefined}
+            hasFixed={hasAnyFixed}
+            hideFixed={hideFixed}
+            onHideFixedToggle={() => setHideFixed((v) => !v)}
+            globalFilters={globalFilters}
+            onGlobalFiltersToggle={toggleGlobalFilters}
             hasAnyFilter={hasAnyFilter}
             onReset={resetFilters}
           />
@@ -508,17 +597,29 @@ export function FeedbackTab({
                       </span>
                     )}
                   </strong>
-                  <small className="text-[11px] text-muted">
-                    {[fullDate(review.createdAt), review.platform && OS_NAMES[review.platform], review.version && testedOn(review.version)]
-                      .filter(Boolean)
-                      .join(" · ")}
+                  <small className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
+                    <span>{fullDate(review.createdAt)}</span>
+                    {review.platform && (
+                      <span className="inline-flex items-center gap-1" title={OS_NAMES[review.platform]}>
+                        <span>·</span>
+                        <PlatformIcons os={[review.platform]} />
+                        <span>{OS_NAMES[review.platform]}</span>
+                      </span>
+                    )}
+                    {review.version && (
+                      <span className="inline-flex items-center gap-1">
+                        <span>·</span>
+                        <History size={11} className="shrink-0" aria-hidden="true" />
+                        <span>{testedOn(review.version)}</span>
+                      </span>
+                    )}
                   </small>
                 </div>
               </div>
               <ResultBadge result={tierOf(review)} />
             </div>
             {review.body && <p className="review-body mt-[22px] mb-0 whitespace-pre-wrap text-[13px] text-text-3 [overflow-wrap:anywhere]">{review.body}</p>}
-            <SpecsLine specs={review.specs} specsPublic={review.specsPublic} />
+            <SpecsLine specs={review.specs} body={review.body} specsPublic={review.specsPublic} />
             {review.fixed && (
               <p className="fixed-note mt-3 mb-0 flex items-center gap-1.5 text-xs text-green">
                 <CircleCheck size={13} className="shrink-0" aria-hidden /> {t`The developer says ${review.fixed.version} fixed this.`}
@@ -783,11 +884,16 @@ function ReviewEditor({
           >
             <option value="">{t`Choose a release`}</option>
             <option value={NOT_SURE}>{t({ message: "Not sure", comment: "Which release the player tested" })}</option>
-            {releases.map((r) => (
-              <option key={r.id} value={r.id}>
-                {r.version}
-              </option>
-            ))}
+            {releases.map((r) => {
+              const playedLately =
+                installed === r.id &&
+                Boolean(install?.playTime && install.playTime >= 1800 && install.lastPlayed && Date.now() - install.lastPlayed < 30 * 86_400_000);
+              return (
+                <option key={r.id} value={r.id}>
+                  {playedLately ? t`${r.version} · You've recently played` : r.version}
+                </option>
+              );
+            })}
           </select>
         </label>
       </div>
