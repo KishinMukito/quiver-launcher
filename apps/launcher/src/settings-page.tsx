@@ -1181,8 +1181,8 @@ function SectionBody({ section, v3, topBar, rows, part, onRunSetup, onOpen }: { 
 }
 
 /**
- * Close to tray, as Quiver Launcher 3 had it, and starting with Windows in the tray (tray.rs): the launcher keeps
- * running, and updating apps, with its window closed. Whether Windows starts it is Windows' to say, so it's read from there.
+ * Close to tray, as Quiver Launcher 3 had it, and starting with Windows (tray.rs): with Close to tray on, the launcher
+ * keeps running and updating apps with its window closed. Whether Windows starts it is Windows' to say, so it's read from there.
  */
 function TraySettings() {
   const { settings, setSettings, setNotice } = useLauncher();
@@ -1210,7 +1210,7 @@ function TraySettings() {
             );
           }}
         />
-        <OptionText name={<Trans comment="Setting: Quiver starts when Windows does">Start with Windows</Trans>} description={<Trans comment="Under the Start with Windows setting">Opens in the system tray when Windows starts.</Trans>} />
+        <OptionText name={<Trans comment="Setting: Quiver starts when Windows does">Start with Windows</Trans>} description={<Trans comment="Under the Start with Windows setting">Opens Quiver Launcher when Windows starts.</Trans>} />
         <span hidden data-search={t({ message: "startup autostart login boot", comment: "Extra words, separated by spaces, that a search in Settings finds this setting by, besides its name: Start with Windows" })} />
       </label>
     </>

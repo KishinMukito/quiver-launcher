@@ -3532,7 +3532,7 @@ fn set_tray(app: tauri::AppHandle, close_to_tray: bool, open: String, quit: Stri
     }
 }
 
-/// Whether Windows starts the launcher, in the tray, as the player signs in.
+/// Whether Windows starts the launcher as the player signs in.
 #[tauri::command]
 fn start_with_windows() -> bool {
     #[cfg(windows)]
@@ -4145,6 +4145,7 @@ fn main_window(
     if !game_mode {
         window_state::bring_on_screen(&window);
     }
+    let _ = window.set_focus();
     Ok(maximize)
 }
 
@@ -4336,7 +4337,7 @@ pub fn run() {
             let tc_script = tc_config.as_ref().map(|_| test_control::init_script());
             #[cfg(not(desktop))]
             let tc_script: Option<&str> = None;
-            // Started by Windows as the player signs in: in the tray, the window unseen till they open it.
+            // Started with --tray: in the tray, the window unseen till they open it.
             #[cfg(windows)]
             let unseen = std::env::args().any(|a| a == tray::ARG);
             #[cfg(not(windows))]
@@ -4396,6 +4397,8 @@ pub fn run() {
             if let Err(e) = tray::refresh(app.handle()) {
                 append_log(&dir.join("quiver.log"), &format!("Couldn't show the tray icon: {e}"));
             }
+            #[cfg(windows)]
+            tray::migrate_legacy_run_entry();
             if full && !unseen && !for_shortcut {
                 if let Some(window) = app.get_webview_window("main") {
                     let _ = fullscreen(&window, true, title_bar);

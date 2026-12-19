@@ -442,7 +442,7 @@ fn register_install(install_dir: &Path, installed_bytes: u64) -> Result<(), Stri
     if let Ok(run) = hkcu.open_subkey_with_flags(RUN_KEY, winreg::enums::KEY_READ | winreg::enums::KEY_WRITE) {
         if let Ok(existing_run) = run.get_value::<String, _>(RUN_VALUE) {
             if existing_run.to_ascii_lowercase().contains(APP_EXE) {
-                let _ = run.set_value(RUN_VALUE, &format!("\"{exe_str}\" --tray"));
+                let _ = run.set_value(RUN_VALUE, &format!("\"{exe_str}\""));
             }
         }
     }
@@ -735,6 +735,10 @@ mod tests {
         assert_eq!(
             extract_exe_path(r#""C:\Users\Me\AppData\Local\Quiver Launcher\uninstall.exe" /S"#),
             Some(PathBuf::from(r"C:\Users\Me\AppData\Local\Quiver Launcher\uninstall.exe"))
+        );
+        assert_eq!(
+            extract_exe_path(r#""C:\Users\Me\AppData\Local\Quiver Launcher\quiver-launcher.exe""#),
+            Some(PathBuf::from(r"C:\Users\Me\AppData\Local\Quiver Launcher\quiver-launcher.exe"))
         );
         assert_eq!(extract_exe_path(r"C:\Quiver\quiver-launcher.exe %1"), Some(PathBuf::from(r"C:\Quiver\quiver-launcher.exe")));
     }

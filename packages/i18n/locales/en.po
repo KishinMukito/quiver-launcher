@@ -8522,8 +8522,8 @@ msgstr "Open TV mode"
 
 #. Under the Start with Windows setting
 #: ../../apps/launcher/src/settings-page.tsx
-msgid "Opens in the system tray when Windows starts."
-msgstr "Opens in the system tray when Windows starts."
+msgid "Opens Quiver Launcher when Windows starts."
+msgstr "Opens Quiver Launcher when Windows starts."
 
 #: ../../apps/launcher/src/tv/views/AppOptionsDrawer.tsx
 msgid "Opens the game's folder on the desktop"
