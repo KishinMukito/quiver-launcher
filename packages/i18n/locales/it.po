@@ -2055,6 +2055,14 @@ msgid "Any AI use"
 msgstr "Qualsiasi uso dell'IA"
 
 #: ../../apps/launcher/src/App.tsx
+msgid "Any format"
+msgstr ""
+
+#: ../../apps/launcher/src/App.tsx
+msgid "Any player reports"
+msgstr ""
+
+#: ../../apps/launcher/src/App.tsx
 msgid "Any project type"
 msgstr "Qualsiasi tipo di progetto"
 
@@ -2080,6 +2088,11 @@ msgstr "Chiunque abbia il link può vederla su quiverlauncher.com e aggiungerla 
 
 #: ../../apps/launcher/src/share-setup-ui.tsx
 msgid "Anything the next player should know? (optional)"
+msgstr ""
+
+#. Download format filter: Android .apk package
+#: ../../apps/launcher/src/App.tsx
+msgid "APK"
 msgstr ""
 
 #. Which name is the large one on a library card: the app's (the port's)
@@ -2137,6 +2150,11 @@ msgstr "Aggiornamenti delle app"
 #: ../../apps/launcher/src/settings-page.tsx
 msgid "appearance dark mode light mode colors"
 msgstr "aspetto modalità scura modalità chiara colori"
+
+#. Download format filter: Linux AppImage package
+#: ../../apps/launcher/src/App.tsx
+msgid "AppImage"
+msgstr ""
 
 #. Releases filters' Make global button after being pressed
 #: ../ui/src/releases.tsx
@@ -2272,6 +2290,11 @@ msgstr "Le app che non hai ancora mostrano Ottieni; non si scarica nulla finché
 #: ../../apps/launcher/src/cache-page.tsx
 msgid "Apps you install from now on are kept as they install. Check now keeps the version you have installed of every app."
 msgstr "Le app che installi da ora vengono conservate durante l'installazione. Controlla ora conserva la versione installata di ogni app."
+
+#. Download format filter: compressed archive files
+#: ../../apps/launcher/src/App.tsx
+msgid "Archive (.zip, .7z, .tar)"
+msgstr ""
 
 #. Download format: an archive Quiver unpacks into the app's folder
 #: ../../apps/launcher/src/app-files.tsx
@@ -4492,6 +4515,12 @@ msgstr ""
 msgid "Divider"
 msgstr ""
 
+#. Download format filter: macOS .dmg disk image
+#: ../../apps/launcher/src/App.tsx
+msgid "DMG"
+msgstr ""
+
+#: ../../apps/launcher/src/App.tsx
 #: ../../apps/launcher/src/feedback.tsx
 #: ../ui/src/feedback.tsx
 #: ../ui/src/index.tsx
@@ -4558,6 +4587,7 @@ msgstr "Cache dei download usata"
 msgid "Download failed"
 msgstr "Download non riuscito"
 
+#. Catalog filter for the file formats an app's releases provide
 #. The kind of file a Linux app installs from: an archive, an AppImage or a Flatpak bundle
 #: ../../apps/launcher/src/app-files.tsx
 #: ../../apps/launcher/src/App.tsx
@@ -4865,6 +4895,11 @@ msgstr "È tutto aggiornato."
 msgid "Evidence"
 msgstr "Prove"
 
+#. Download format filter: Windows .exe executable or installer
+#: ../../apps/launcher/src/App.tsx
+msgid "EXE"
+msgstr ""
+
 #: ../../apps/launcher/src/launch-options.tsx
 msgid "Executable"
 msgstr "Eseguibile"
@@ -5038,6 +5073,11 @@ msgstr ""
 #. Top bar colour setting: its usual solid colour
 #: ../../apps/launcher/src/top-bar-buttons.tsx
 msgid "Flat"
+msgstr ""
+
+#. Download format filter: Linux Flatpak bundle
+#: ../../apps/launcher/src/App.tsx
+msgid "Flatpak"
 msgstr ""
 
 #. Setting: the folder of the player's own that save backups are also kept in
@@ -7360,7 +7400,9 @@ msgid "Main releases only"
 msgstr "Solo versioni principali"
 
 #. Answer to “How did it run?”: it runs poorly, with major issues
+#. Verdict filter: most players said it runs poorly, with major issues
 #. Verdict on an app: most players said it runs poorly, with major issues
+#: ../../apps/launcher/src/App.tsx
 #: ../../apps/launcher/src/feedback.tsx
 #: ../ui/src/feedback.tsx
 #: ../ui/src/index.tsx
@@ -7509,7 +7551,9 @@ msgid "Minimize"
 msgstr "Riduci a icona"
 
 #. Answer to “How did it run?”: it runs well, with minor issues
+#. Verdict filter: most players said it runs well, with minor issues
 #. Verdict on an app: most players said it runs well, with minor issues
+#: ../../apps/launcher/src/App.tsx
 #: ../../apps/launcher/src/feedback.tsx
 #: ../ui/src/feedback.tsx
 #: ../ui/src/index.tsx
@@ -7808,6 +7852,11 @@ msgstr "Spostamento delle app… {0} di {1}"
 #: ../../apps/launcher/src/card-menu.tsx
 msgid "Moving…"
 msgstr "Spostamento…"
+
+#. Download format filter: Windows .msi installer package
+#: ../../apps/launcher/src/App.tsx
+msgid "MSI"
+msgstr ""
 
 #. The setup's timeline: background music
 #: ../../apps/launcher/src/setup.tsx
@@ -8512,6 +8561,7 @@ msgstr "Non ancora giocato"
 msgid "Not rated"
 msgstr ""
 
+#: ../../apps/launcher/src/App.tsx
 #: ../ui/src/index.tsx
 msgid "Not rated yet"
 msgstr "Non ancora valutato"
@@ -9360,6 +9410,11 @@ msgstr "Giocato ieri"
 #: ../../apps/launcher/src/feedback.tsx
 msgid "Player feedback"
 msgstr "Feedback dei giocatori"
+
+#. Catalog filter for what players say about an app
+#: ../../apps/launcher/src/App.tsx
+msgid "Player reports"
+msgstr ""
 
 #. A shelf on the catalog's front page: the apps players rated best
 #: ../ui/src/discover.tsx
@@ -10605,6 +10660,7 @@ msgstr ""
 msgid "Run with"
 msgstr "Esegui con"
 
+#: ../../apps/launcher/src/App.tsx
 #: ../../apps/launcher/src/feedback.tsx
 #: ../ui/src/feedback.tsx
 #: ../ui/src/index.tsx

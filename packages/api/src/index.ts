@@ -16,6 +16,27 @@ import {
 export type Os = "windows" | "linux" | "macos" | "android" | "ios" | "unknown";
 export type Architecture = "x64" | "x86" | "arm64" | "arm" | "universal" | "unknown";
 export type ProjectType = "port" | "tool" | "emulator" | "game";
+/** Player-report verdicts in the catalog's canonical order (quiverlauncher.com convex/verdicts.ts). */
+export const VERDICTS = ["runs", "minor", "major", "broken", "unrated"] as const;
+export type Verdict = (typeof VERDICTS)[number];
+/** Downloadable release asset formats in canonical order (quiverlauncher.com convex/releaseFormats.ts). */
+export const RELEASE_FORMATS = ["archive", "exe", "msi", "appimage", "flatpak", "dmg", "apk"] as const;
+export type ReleaseFormat = (typeof RELEASE_FORMATS)[number];
+
+/** Majority 4-tier player-report verdict for an app, matching quiverlauncher.com's `ratingVerdict`. */
+export function ratingVerdict(e: { recommended: number; reportIssues: number; reportMinor?: number; reportBroken: number }): Verdict {
+  const runs = e.recommended;
+  const minor = e.reportMinor ?? 0;
+  const major = Math.max(0, e.reportIssues - minor);
+  const broken = e.reportBroken;
+  const total = runs + minor + major + broken;
+  if (total === 0) return "unrated";
+  const top = Math.max(runs, minor, major, broken);
+  if (runs === top && runs > minor && runs > major && runs > broken) return "runs";
+  if (broken === top && broken > runs && broken > minor && broken > major) return "broken";
+  if (minor >= major && (minor === top || runs === top)) return "minor";
+  return "major";
+}
 
 /** How an app is installed: from the catalog entry, or a release's override. */
 export type InstallSettings = {
@@ -166,6 +187,8 @@ export type Entry = {
   launcher: InstallSettings;
   projectType: ProjectType;
   supportedOS: Os[];
+  /** Downloadable release asset formats available for this app's latest verified release. */
+  releaseFormats?: ReleaseFormat[];
   recommended: number;
   reviewCount: number;
   /** Reports of minor or major issues: everything between Runs great and Doesn't run. */
@@ -595,6 +618,14 @@ export type AppQuery = {
   ai?: "no-generated" | "no-ai";
   /** Only apps with Easy setup: their game files found and put in place by the launcher. */
   setup?: "easy";
+  /** Only apps whose player-report verdict is this (quiverlauncher.com verdicts.ts). */
+  verdict?: Verdict;
+  /** Apps whose player-report verdict is any of these; replaces `verdict`. */
+  verdicts?: Verdict[];
+  /** Only apps offering this downloadable release format (quiverlauncher.com releaseFormats.ts). */
+  format?: ReleaseFormat;
+  /** Apps offering any of these downloadable release formats; replaces `format`. */
+  formats?: ReleaseFormat[];
   /** Only this developer's apps (an app's `developer.key`). */
   developer?: string;
   /** Leaves out these developers' apps (keys); the site takes at most 50. Ignored with `developer`. */
@@ -703,7 +734,20 @@ const FILE_CURSOR = "file:";
  * query (matching `convex/cdnPaths.ts`), or null to fall back to the API.
  */
 function cdnShelfKey(q: AppQuery): string | null {
-  if (q.fresh || q.cursor || q.search?.trim() || q.ai || q.setup || q.developer || q.hideDevelopers?.length) return null;
+  if (
+    q.fresh ||
+    q.cursor ||
+    q.search?.trim() ||
+    q.ai ||
+    q.setup ||
+    q.verdict ||
+    q.verdicts?.length ||
+    q.format ||
+    q.formats?.length ||
+    q.developer ||
+    q.hideDevelopers?.length
+  )
+    return null;
   const limit = q.limit ?? 48;
   if (limit !== 20 && limit !== 24) return null;
   const sort = q.sort ?? "added";
@@ -966,6 +1010,12 @@ export function createClient(base: string = DEFAULT_API, options: ClientOptions 
       if (q.sort) params.set("sort", q.sort);
       if (q.ai) params.set("ai", q.ai);
       if (q.setup) params.set("setup", q.setup);
+      const verdicts = q.verdicts ?? (q.verdict ? [q.verdict] : []);
+      if (verdicts.length > 1) params.set("verdicts", verdicts.join(","));
+      else if (verdicts[0]) params.set("verdict", verdicts[0]);
+      const formats = q.formats ?? (q.format ? [q.format] : []);
+      if (formats.length > 1) params.set("formats", formats.join(","));
+      else if (formats[0]) params.set("format", formats[0]);
       if (q.developer) params.set("developer", q.developer);
       else if (q.hideDevelopers?.length) params.set("hideDevelopers", q.hideDevelopers.slice(0, 50).join(","));
       if (q.cursor) params.set("cursor", q.cursor);

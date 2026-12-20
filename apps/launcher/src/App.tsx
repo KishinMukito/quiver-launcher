@@ -12,7 +12,7 @@ import { forLayout } from "./layout-settings";
 import { abbreviatedConsole } from "./group";
 import { fullscreenToggles, isDivider, isPageButton, TopBarMenu, topBarHidden, topBarLabel, topBarOrder, topBarShows, topbarIconClass, topbarPageBtnClass, type TopBarButton } from "./top-bar-buttons";
 import { Gamepad, Maximize, Minimize, Volume2, VolumeX, ArrowUpDown, Filter, ArrowLeft, ArrowUp, Save, ChevronDown, ChevronLeft, ChevronRight, Clock, Cloud, CircleArrowDown, CircleCheck, CirclePlay, CircleUser, Compass, Disc3, Download, Eye, EyeOff, FolderInput, FolderOpen, FolderPen, FolderSearch, FolderSync, History, Info, MessagesSquare, LayoutGrid, Palette, Library, LogOut, PanelLeft, Mail, MoreHorizontal, Flag, Share2, Package, PackagePlus, Pencil, Pin, Play, Plus, Search, Settings2, SettingsIcon, RefreshCw, RotateCcw, ShieldAlert, ShieldCheck, ShieldX, SlidersHorizontal, Smile, Trash2, TriangleAlert, Tv, Wrench, X, MonitorCog, Moon, Sun, SquareMenu } from "lucide-react";
-import { ApiError, type AppQuery, type Asset, type Entry, type GameMatch, type Os, type Page } from "@quiverlauncher/api";
+import { ApiError, RELEASE_FORMATS, VERDICTS, type AppQuery, type Asset, type Entry, type GameMatch, type Os, type Page, type ReleaseFormat, type Verdict } from "@quiverlauncher/api";
 import { msg, plural, t } from "@lingui/core/macro";
 import { Plural, Trans } from "@lingui/react/macro";
 import { i18n } from "@quiverlauncher/i18n";
@@ -1148,7 +1148,7 @@ function BrowsePage({
   // Only what this computer runs: the platforms' default.
   const here = filters.platforms?.length === 1 && filters.platforms[0] === "here";
   // How many filters differ from the defaults: any platforms but what this computer runs count.
-  const filtering = [filters.projectTypes?.length, filters.consoles?.length, filters.ai, filters.setup, !here].filter(Boolean).length;
+  const filtering = [filters.projectTypes?.length, filters.consoles?.length, filters.ai, filters.setup, filters.verdicts?.length, filters.formats?.length, !here].filter(Boolean).length;
   // An order the player picked (the sort, or a shelf's See all): the whole list in it, in place of the front page, as a
   // search or a filter has it; its pill goes back to the front page.
   const [sorted, setSorted] = useState(kept?.sorted ?? false);
@@ -1173,6 +1173,24 @@ function BrowsePage({
   // What each filter of several choices has picked, as its pill reads: unset while it's none.
   const consolesOn = pickedLabel("console", filters.consoles, consoleNames);
   const typesOn = pickedLabel("projectType", filters.projectTypes, consoleNames);
+  const verdictLabels: Record<Verdict, string> = {
+    runs: t`Runs great`,
+    minor: t({ message: "Minor issues", comment: "Verdict filter: most players said it runs well, with minor issues" }),
+    major: t({ message: "Major issues", comment: "Verdict filter: most players said it runs poorly, with major issues" }),
+    broken: t`Doesn't run`,
+    unrated: t`Not rated yet`,
+  };
+  const formatLabels: Record<ReleaseFormat, string> = {
+    archive: t({ message: "Archive (.zip, .7z, .tar)", comment: "Download format filter: compressed archive files" }),
+    exe: t({ message: "EXE", comment: "Download format filter: Windows .exe executable or installer" }),
+    msi: t({ message: "MSI", comment: "Download format filter: Windows .msi installer package" }),
+    appimage: t({ message: "AppImage", comment: "Download format filter: Linux AppImage package" }),
+    flatpak: t({ message: "Flatpak", comment: "Download format filter: Linux Flatpak bundle" }),
+    dmg: t({ message: "DMG", comment: "Download format filter: macOS .dmg disk image" }),
+    apk: t({ message: "APK", comment: "Download format filter: Android .apk package" }),
+  };
+  const verdictsOn = filters.verdicts?.length ? filters.verdicts.map((v) => verdictLabels[v]).join(", ") : undefined;
+  const formatsOn = filters.formats?.length ? filters.formats.map((f) => formatLabels[f]).join(", ") : undefined;
   /** A filter's pill: `on` names it while it differs from the default, and removing it goes back to the default. */
   const pill = (key: "ai" | "setup", on: string | undefined, select: ReactNode) =>
     !on && !filtersOpen ? null : (
@@ -1181,13 +1199,13 @@ function BrowsePage({
       </FilterPill>
     );
   /** A filter of several choices, as the website's: removing it goes back to the default, `none` picked when it's unset. */
-  const list = <K extends "platforms" | "consoles" | "projectTypes">(
+  const list = <K extends "platforms" | "consoles" | "projectTypes" | "verdicts" | "formats">(
     key: K,
     label: string,
     text: string,
     on: string | undefined,
     options: MultiOption[],
-    { none, max }: { none?: BrowseFilters[K]; max?: number } = {},
+    { none, max, collapseAll }: { none?: BrowseFilters[K]; max?: number; collapseAll?: boolean } = {},
   ) =>
     !on && !filtersOpen ? null : (
       <MultiPill
@@ -1198,7 +1216,12 @@ function BrowsePage({
         onClear={() => choose({ ...filters, [key]: none })}
         options={options}
         picked={filters[key] ?? []}
-        onChange={(picked) => choose({ ...filters, [key]: picked.length || none ? picked : undefined })}
+        onChange={(picked) =>
+          choose({
+            ...filters,
+            [key]: collapseAll && picked.length >= options.length ? undefined : picked.length || none ? picked : undefined,
+          })
+        }
         max={max}
       />
     );
@@ -1432,6 +1455,22 @@ function BrowsePage({
                 <option value="">{t`Any setup`}</option>
                 <option value="easy">{t`Easy setup only`}</option>
               </select>,
+            )}
+            {list(
+              "verdicts",
+              t({ message: "Player reports", comment: "Catalog filter for what players say about an app" }),
+              verdictsOn ?? t`Any player reports`,
+              verdictsOn,
+              VERDICTS.map((value) => ({ value, label: verdictLabels[value] })),
+              { collapseAll: true },
+            )}
+            {list(
+              "formats",
+              t({ message: "Download format", comment: "Catalog filter for the file formats an app's releases provide" }),
+              formatsOn ?? t`Any format`,
+              formatsOn,
+              RELEASE_FORMATS.map((value) => ({ value, label: formatLabels[value] })),
+              { collapseAll: true },
             )}
             {/* Up here with the filters, not under the list, which loads more as it's reached. */}
             {(filtersOpen || showOwned) && (
@@ -3072,7 +3111,7 @@ const PROJECT_TYPES: Record<string, MessageDescriptor> = {
 };
 /** Browse's catalog filters; several kinds of project come from saved filters. */
 /** The catalog's filters, with "here" for the platforms this computer runs (catalogOs). */
-type BrowseFilters = Omit<AppQuery, "search" | "cursor" | "limit" | "projectType" | "os" | "console" | "platforms"> & { platforms?: (Os | "here")[] };
+type BrowseFilters = Omit<AppQuery, "search" | "cursor" | "limit" | "projectType" | "os" | "console" | "platforms" | "verdict" | "format"> & { platforms?: (Os | "here")[] };
 /** The most consoles and makers the catalog takes at once (the site's catalogFilters.ts). */
 const MAX_SYSTEMS = 8;
 /** Browse's filters as the player left them, and whether they picked its sort. */

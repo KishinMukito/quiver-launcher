@@ -2,9 +2,20 @@ import { describe, expect, it } from "vitest";
 import { savedNarrowing, savedSort } from "./catalog-defaults";
 
 describe("the account's saved catalog filters", () => {
-  it("narrow by kinds of project (at most four), AI and Easy setup, leaving out what the launcher doesn't know", () => {
-    expect(savedNarrowing({ projectTypes: ["tool", "mod", "port"], ai: "no-ai", setup: "easy", console: "n64", sort: "name" })).toEqual({ projectTypes: ["tool", "port"], ai: "no-ai", setup: "easy" });
-    expect(savedNarrowing({ projectTypes: ["mod"], ai: "maybe", setup: "hard" })).toEqual({});
+  it("narrow by kinds of project (at most four), AI, Easy setup, verdicts, and formats, leaving out what the launcher doesn't know", () => {
+    expect(
+      savedNarrowing({
+        projectTypes: ["tool", "mod", "port"],
+        ai: "no-ai",
+        setup: "easy",
+        verdicts: ["minor", "runs", "bogus"],
+        formats: ["flatpak", "appimage", "unknown"],
+        console: "n64",
+        sort: "name",
+      }),
+    ).toEqual({ projectTypes: ["tool", "port"], ai: "no-ai", setup: "easy", verdicts: ["runs", "minor"], formats: ["appimage", "flatpak"] });
+    expect(savedNarrowing({ projectTypes: ["mod"], ai: "maybe", setup: "hard", verdicts: ["bogus"], formats: ["bogus"] })).toEqual({});
+    expect(savedNarrowing({ verdicts: ["runs", "minor", "major", "broken", "unrated"], formats: ["archive", "exe", "msi", "appimage", "flatpak", "dmg", "apk"] })).toEqual({});
     expect(savedNarrowing(undefined)).toEqual({});
   });
 

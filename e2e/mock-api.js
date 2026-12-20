@@ -128,6 +128,7 @@ export async function startMockApi({ pageSize = Infinity } = {}) {
   const entries = [
     entry("test-port", "Test Port", {
       consoles: ["n64"],
+      releaseFormats: ["archive", "appimage"],
       launcher: {
         folderName: "test-port",
         filesToAdd: ["portable.txt"],
@@ -140,10 +141,11 @@ export async function startMockApi({ pageSize = Infinity } = {}) {
         },
       },
     }),
-    entry("tampered-port", "Tampered Port", { consoles: ["snes"], tags: ["snes", "port"] }),
+    entry("tampered-port", "Tampered Port", { consoles: ["snes"], tags: ["snes", "port"], releaseFormats: ["archive", "flatpak"] }),
     // A second way to play Test Port's game, which players say doesn't run.
     entry("test-remake", "Test Remake", {
       consoles: ["n64"],
+      releaseFormats: ["exe"],
       games: [{ id: "game_test-port", slug: "test-port", title: "Test Port (original)" }],
       recommended: 0,
       reviewCount: 1,
@@ -228,10 +230,25 @@ export async function startMockApi({ pageSize = Infinity } = {}) {
   };
   // The site's argument validators: an unknown, null or out-of-range argument is refused, as Convex does.
   const OS = ["windows", "linux", "macos", "android", "ios"];
+  const VERDICTS = ["runs", "minor", "major", "broken", "unrated"];
+  const FORMATS = ["archive", "exe", "msi", "appimage", "flatpak", "dmg", "apk"];
+  const verdictOf = (e) => {
+    const runs = e.recommended ?? 0;
+    const minor = e.reportMinor ?? 0;
+    const major = Math.max(0, (e.reportIssues ?? 0) - minor);
+    const broken = e.reportBroken ?? 0;
+    if (runs + minor + major + broken === 0) return "unrated";
+    const top = Math.max(runs, minor, major, broken);
+    if (runs === top && runs > minor && runs > major && runs > broken) return "runs";
+    if (broken === top && broken > runs && broken > minor && broken > major) return "broken";
+    if (minor >= major && (minor === top || runs === top)) return "minor";
+    return "major";
+  };
   const ARGS = {
     "catalog:list": {
       paginationOpts: "page!", search: "string", os: OS, projectType: ["port", "tool", "emulator", "game"], projectTypes: "array", console: "string",
-      maker: BRANDS, consoles: "array", makers: "array", platforms: "array", sort: ["name", "updated", "added", "rating"], ai: ["no-generated", "no-ai"], setup: ["easy"], developer: "string", hideDevelopers: "array",
+      maker: BRANDS, consoles: "array", makers: "array", platforms: "array", sort: ["name", "updated", "added", "rating"], ai: ["no-generated", "no-ai"], setup: ["easy"],
+      verdict: VERDICTS, verdicts: "array", format: FORMATS, formats: "array", developer: "string", hideDevelopers: "array",
     },
     "catalog:detail": { slug: "string!" },
     "catalog:readme": { slug: "string!" },
@@ -267,7 +284,19 @@ export async function startMockApi({ pageSize = Infinity } = {}) {
       // A maker's consoles, as the facets list them: "maker" for one, "makers" beside "consoles" for several.
       const made = (e) => [a.maker, ...(a.makers ?? [])].filter(Boolean).some((m) => e.consoles.some((c) => brands[c] === m));
       const anySystem = a.consoles || a.makers;
-      const items = entries.filter((e) => e.name.toLowerCase().includes(search) && (!a.console || e.consoles.includes(a.console)) && (!a.maker || made(e)) && (!anySystem || (a.consoles ?? []).some((c) => e.consoles.includes(c)) || made(e)) && (!a.platforms || a.platforms.some((o) => e.supportedOS?.includes(o))) && (!a.setup || e.launcher?.setupFiles?.length));
+      const wantedVerdicts = a.verdicts?.length ? a.verdicts : a.verdict ? [a.verdict] : [];
+      const wantedFormats = a.formats?.length ? a.formats : a.format ? [a.format] : [];
+      const items = entries.filter(
+        (e) =>
+          e.name.toLowerCase().includes(search) &&
+          (!a.console || e.consoles.includes(a.console)) &&
+          (!a.maker || made(e)) &&
+          (!anySystem || (a.consoles ?? []).some((c) => e.consoles.includes(c)) || made(e)) &&
+          (!a.platforms || a.platforms.some((o) => e.supportedOS?.includes(o))) &&
+          (!a.setup || e.launcher?.setupFiles?.length) &&
+          (!wantedVerdicts.length || wantedVerdicts.includes(verdictOf(e))) &&
+          (!wantedFormats.length || Boolean(e.releaseFormats?.some((f) => wantedFormats.includes(f)))),
+      );
       return page(items.map(withVersion), a.paginationOpts);
     },
     "catalog:detail": ({ slug }) => {
@@ -732,7 +761,7 @@ export async function startMockApi({ pageSize = Infinity } = {}) {
       const given = (...names) => Object.fromEntries(names.flatMap((n) => (p.get(n) ? [[n, p.get(n)]] : [])));
       const route =
         resource === "apps" && !slug
-          ? ["catalog:list", { paginationOpts, ...given("search", "os", "projectType", "console", "maker", "sort", "ai", "setup"), ...Object.fromEntries(["projectTypes", "consoles", "makers", "platforms"].flatMap((n) => (p.get(n) ? [[n, p.get(n).split(",")]] : []))) }]
+          ? ["catalog:list", { paginationOpts, ...given("search", "os", "projectType", "console", "maker", "sort", "ai", "setup", "verdict", "format"), ...Object.fromEntries(["projectTypes", "consoles", "makers", "platforms", "verdicts", "formats"].flatMap((n) => (p.get(n) ? [[n, p.get(n).split(",")]] : []))) }]
           : resource === "apps" && !child ? ["catalog:detail", { slug }]
           : resource === "apps" && child === "readme" ? ["catalog:readme", { slug }]
           : resource === "apps" && child === "releases" ? ["catalog:releases", { slug, paginationOpts }]
