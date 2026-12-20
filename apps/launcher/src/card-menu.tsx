@@ -9,8 +9,9 @@
  * the same ways.
  */
 import { holdOpens } from "./card-touch";
+import { createPortal } from "react-dom";
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as KeyEvent, type PointerEvent as PointerEv, type PointerEventHandler, type ReactNode } from "react";
-import { AppWindow, Check, ChevronDown, ChevronRight, SlidersHorizontal, Clock, CloudDownload, Download, ExternalLink, Folder, FolderOpen, History, Info, ListPlus, Loader, MoreHorizontal, Play, Plus, RotateCw, SkipForward, SquareCheck, Tag, X, MoveHorizontal, SquareMenu } from "lucide-react";
+import { AppWindow, Check, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, CircleMinus, Clock, CloudDownload, Download, ExternalLink, Eye, EyeOff, FilePlus, FileSearch, Folder, FolderDown, FolderInput, FolderOpen, FolderPen, Gamepad2, HardDrive, HardDriveDownload, History, Info, ListPlus, Loader, Monitor, MoreHorizontal, MoveHorizontal, Pencil, Play, Plus, RefreshCw, Rocket, RotateCw, Search, Settings2, SkipForward, SlidersHorizontal, SquareCheck, SquareMenu, Tag, Tags, Trash2, X, Zap } from "lucide-react";
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { Entry } from "@quiverlauncher/api";
@@ -81,18 +82,146 @@ export function GameMenu({
   heading?: string;
   pad?: boolean;
 }) {
-  const opener = useMenuOpener(target, where, pad);
+  // In the Simple layout (.bottom-row), a card's menu opens inside the card over its artwork.
+  const [inCard, setInCard] = useState<Element | null>(null);
+  const instead = useRef<(() => boolean) | null>(null);
+  instead.current = () => {
+    const card = where === "card" ? target() : null;
+    if (!card?.closest(".bottom-row")) return false;
+    setInCard(card);
+    return true;
+  };
+  const opener = useMenuOpener(target, where, pad, instead);
   const escape = useRef<(() => boolean) | null>(null);
   const name = entry.projectName;
   return (
-    <Popover label={t({ message: `${name} menu`, comment: "An app's menu, named for the app" })} icon={<MoreHorizontal size={16} />} bare={bare} role="menu" opener={opener} escape={escape} align="end" panel="card-menu-panel">
-      {(close) => (
-        <>
-          {heading && <div className={MENU_HEADING}>{heading}</div>}
-          <MenuItems entry={entry} onOpen={onOpen} close={close} escape={escape} card={where === "card"} />
-        </>
+    <>
+      {inCard &&
+        createPortal(
+          <InCardMenu entry={entry} onOpen={onOpen} label={t({ message: `${name} menu`, comment: "An app's menu, named for the app" })} close={() => setInCard(null)} />,
+          inCard.querySelector(".tile-overlay") ?? inCard,
+        )}
+      <span
+        style={{ display: "contents" }}
+        onClickCapture={(e) => {
+          const button = (e.target as Element).closest(".menu-button");
+          if (!button || !e.currentTarget.contains(button) || !instead.current?.()) return;
+          e.preventDefault();
+          e.stopPropagation();
+        }}
+      >
+        <Popover label={t({ message: `${name} menu`, comment: "An app's menu, named for the app" })} icon={<MoreHorizontal size={16} />} bare={bare} role="menu" opener={opener} escape={escape} align="end" panel="card-menu-panel">
+          {(close) => (
+            <>
+              {heading && <div className={MENU_HEADING}>{heading}</div>}
+              <MenuItems entry={entry} onOpen={onOpen} close={close} escape={escape} card={where === "card"} />
+            </>
+          )}
+        </Popover>
+      </span>
+    </>
+  );
+}
+
+/** In-card menu for Simple layout (.bottom-row) cards. */
+function InCardMenu({ entry, onOpen, label, close }: { entry: Entry; onOpen: () => void; label: string; close: () => void }) {
+  const escape = useRef<(() => boolean) | null>(null);
+  return <InCardPanel label={label} close={close} escape={escape}>{(done) => <MenuItems entry={entry} onOpen={onOpen} close={done} escape={escape} card inCard />}</InCardPanel>;
+}
+
+/**
+ * Frosted dark scrim overlay inside a Simple-layout card (for its menu or ways to play):
+ * always uses a high-contrast dark surface + white text (On-Art Exception) so it stays WCAG AA legible in both Dark and Light themes.
+ */
+export function InCardPanel({
+  label,
+  close,
+  escape,
+  className = "",
+  children,
+}: {
+  label: string;
+  close: () => void;
+  escape?: { current: (() => boolean) | null };
+  className?: string;
+  children: (done: () => void) => ReactNode;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  const back = useRef(document.activeElement as HTMLElement | null);
+  const done = () => {
+    close();
+    back.current?.focus({ preventScroll: true });
+  };
+  const list = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ up: false, down: false });
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!el) return;
+    const check = () => setEdges({ up: el.scrollTop > 2, down: el.scrollTop + el.clientHeight < el.scrollHeight - 2 });
+    check();
+    el.addEventListener("scroll", check, { passive: true });
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(check) : undefined;
+    ro?.observe(el);
+    box.current?.querySelector<HTMLElement>("[data-item]:not(:disabled)")?.focus({ preventScroll: true });
+    return () => {
+      el.removeEventListener("scroll", check);
+      ro?.disconnect();
+    };
+  }, []);
+  useEffect(() => {
+    const away = (e: Event) => {
+      const target = e.target as Node | null;
+      if (target && !box.current?.contains(target)) done();
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      if (!escape?.current?.()) done();
+    };
+    window.addEventListener("pointerdown", away, true);
+    window.addEventListener("keydown", onKey, true);
+    return () => {
+      window.removeEventListener("pointerdown", away, true);
+      window.removeEventListener("keydown", onKey, true);
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const scrollStep = (dir: -1 | 1) => list.current?.scrollBy({ top: dir * 96, behavior: "smooth" });
+  return (
+    <div
+      ref={box}
+      role="menu"
+      aria-label={label}
+      className={`card-inmenu pointer-events-auto absolute inset-0 z-[5] flex flex-col overflow-hidden rounded-lg border border-white/15 bg-[#090f17]/88 p-1.5 text-white shadow-[0_8px_24px_rgb(0_0_0/0.5)] backdrop-blur-md ${className}`}
+      onClick={(e) => e.stopPropagation()}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      {edges.up && (
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label={t`Scroll up`}
+          className="flex h-5 shrink-0 items-center justify-center rounded bg-white/10 text-white/80 hover:bg-white/20 hover:text-white"
+          onClick={() => scrollStep(-1)}
+        >
+          <ChevronUp size={14} aria-hidden="true" />
+        </button>
       )}
-    </Popover>
+      <div ref={list} className="card-inmenu-list flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {children(done)}
+      </div>
+      {edges.down && (
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-label={t`Scroll down`}
+          className="flex h-5 shrink-0 items-center justify-center rounded bg-white/10 text-white/80 hover:bg-white/20 hover:text-white"
+          onClick={() => scrollStep(1)}
+        >
+          <ChevronDown size={14} aria-hidden="true" />
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -161,7 +290,7 @@ export function menuArrows(e: KeyEvent<HTMLDivElement>) {
  * press, the Menu key or Shift+F10, or a controller's Options button; set as
  * the menu's `opener`; a controller's Options button only with `pad`.
  */
-function useMenuOpener(target: () => Element | null, where: "card" | "sidebar" | "browse", pad = true) {
+function useMenuOpener(target: () => Element | null, where: "card" | "sidebar" | "browse", pad = true, instead?: { current: (() => boolean) | null }) {
   const opener = useRef<((x: number, y: number) => void) | null>(null);
   useEffect(() => {
     const card = target();
@@ -170,7 +299,7 @@ function useMenuOpener(target: () => Element | null, where: "card" | "sidebar" |
     if (pad) card.setAttribute("data-menu", "");
     let pressed = false;
     const open = (x: number, y: number, how: string) => {
-      opener.current?.(x, y);
+      if (!instead?.current?.()) opener.current?.(x, y);
       track("card_menu_opened", { how, where });
     };
     // A point on the screen, as a right-click's is (zoom.ts).
@@ -348,7 +477,7 @@ function MainItem({ main, onClick, onPointerMove }: { main: Item; onClick: () =>
 export const SCROLL_SETTINGS = "quiver-scroll-settings";
 
 /** `card`: a library card's, ending with Customise cards. */
-function MenuItems({ entry, onOpen, close, escape, card }: { entry: Entry; onOpen: () => void; close: () => void; escape: { current: (() => boolean) | null }; card?: boolean }) {
+function MenuItems({ entry, onOpen, close, escape, card, inCard }: { entry: Entry; onOpen: () => void; close: () => void; escape: { current: (() => boolean) | null }; card?: boolean; inCard?: boolean }) {
   const { config, installs, jobs, catalog, collections, library, settings, setSettings, get, reinstall, confirmUninstall, askRename, askName, askManage, askAddFiles, changeVersion, locateInstall, remove, saveCollection, setNotice, setLaunch, setTags, askPlace, appMoves, consoleNames } = useLauncher();
   const [sub, setSub] = useState<Sub | null>(null);
   // More, unfolded: everything past the main items.
@@ -408,66 +537,58 @@ function MenuItems({ entry, onOpen, close, escape, card }: { entry: Entry; onOpe
 
   const inLibrary = library.find((i) => i.id === entry.id);
   const manage: Item[] = [];
-  // The player's own name for it, as its page's Manage tab has under Change name or artwork.
-  if (inLibrary) manage.push({ text: t({ message: "Rename…", comment: "Menu item: gives an app in the library a name of the player's own" }), act: () => askName(entry.id) });
-  // Open folder: in the menu itself, under App page, rather than in Manage.
+  if (inLibrary) manage.push({ glyph: <Pencil size={15} aria-hidden="true" />, text: t({ message: "Rename…", comment: "Menu item: gives an app in the library a name of the player's own" }), act: () => askName(entry.id) });
   const openFolder: Item | undefined = install && foldersOn(config.os) ? { glyph: <FolderOpen size={15} aria-hidden="true" />, text: t`Open folder`, act: () => void native.openFolder(entry.id).catch((e) => setNotice(String(e), { stays: true })) } : undefined;
-  if (renamable(install) && foldersOn(config.os) && !busy) manage.push({ text: t`Rename folder…`, act: () => askRename(entry) });
-  if (filesAddable(install) && foldersOn(config.os) && !busy) manage.push({ text: t`Add files to folder…`, act: () => askAddFiles(entry) });
-  // Its own folder somewhere else: another apps folder, or one the player chooses for it.
+  if (renamable(install) && foldersOn(config.os) && !busy) manage.push({ glyph: <FolderPen size={15} aria-hidden="true" />, text: t`Rename folder…`, act: () => askRename(entry) });
+  if (filesAddable(install) && foldersOn(config.os) && !busy) manage.push({ glyph: <FilePlus size={15} aria-hidden="true" />, text: t`Add files to folder…`, act: () => askAddFiles(entry) });
   if (foldersOn(config.os) && !busy && !isLocal(entry.id)) {
-    if (appMoves[entry.id]) manage.push({ text: t`Moving…`, act: () => {}, disabled: true });
-    else if (movable(install)) manage.push({ text: t`Move to…`, act: () => askPlace(entry) });
-    else if (!install && canGet(latest, config.os) && !pulledVerified(latest)) manage.push({ text: t`Install to…`, act: () => askPlace(entry) });
+    if (appMoves[entry.id]) manage.push({ glyph: <FolderInput size={15} aria-hidden="true" />, text: t`Moving…`, act: () => {}, disabled: true });
+    else if (movable(install)) manage.push({ glyph: <FolderInput size={15} aria-hidden="true" />, text: t`Move to…`, act: () => askPlace(entry) });
+    else if (!install && canGet(latest, config.os) && !pulledVerified(latest)) manage.push({ glyph: <FolderDown size={15} aria-hidden="true" />, text: t`Install to…`, act: () => askPlace(entry) });
   }
   if (install && shortcutsOn(config.os)) {
-    manage.push({ text: t`Desktop shortcut`, act: () => void shortcut(native.createShortcut) });
-    // Steam running Quiver can't take a shortcut on Windows (lib.rs): greyed, saying why, rather than failing once it's pressed. On Linux it can.
-    if (config.steamRunsUs && config.os !== "linux") manage.push({ text: t`Add to Steam`, act: () => {}, disabled: true, note: steamRunsUsNote() });
-    else manage.push({ text: t`Add to Steam`, act: () => {}, sub: "steam" });
+    manage.push({ glyph: <Monitor size={15} aria-hidden="true" />, text: t`Desktop shortcut`, act: () => void shortcut(native.createShortcut) });
+    if (config.steamRunsUs && config.os !== "linux") manage.push({ glyph: <Gamepad2 size={15} aria-hidden="true" />, text: t`Add to Steam`, act: () => {}, disabled: true, note: steamRunsUsNote() });
+    else manage.push({ glyph: <Gamepad2 size={15} aria-hidden="true" />, text: t`Add to Steam`, act: () => {}, sub: "steam" });
   }
-  if (install?.installer && !busy) manage.push({ text: t`Run installer again`, act: () => void reinstall(entry.id) });
-  // Every release, verified or not, as the app's page has them: the player's own files have none.
-  if (!isLocal(entry.id) && !install?.local && !busy) manage.push({ text: install ? t`Change version…` : t`Choose a version…`, act: () => changeVersion(entry) });
-  // Already on this computer, somewhere Quiver doesn't know: played from there, with nothing to download.
-  if (locatable(entry.id, install, job) && foldersOn(config.os)) manage.push({ text: t`Locate existing install…`, act: () => void locateInstall(entry) });
-  // On Linux, an app with a build for each: Windows' runs through Wine, which plays some apps better. Switching installs
-  // the version Get would, so it's offered once the app is on that one; updates then keep to the build chosen.
+  if (install?.installer && !busy) manage.push({ glyph: <RefreshCw size={15} aria-hidden="true" />, text: t`Run installer again`, act: () => void reinstall(entry.id) });
+  if (!isLocal(entry.id) && !install?.local && !busy) manage.push({ glyph: <History size={15} aria-hidden="true" />, text: install ? t`Change version…` : t`Choose a version…`, act: () => changeVersion(entry) });
+  if (locatable(entry.id, install, job) && foldersOn(config.os)) manage.push({ glyph: <Search size={15} aria-hidden="true" />, text: t`Locate existing install…`, act: () => void locateInstall(entry) });
   const newest = latest.verified?.version ?? latest.lastReleaseVersion;
   const both = config.os === "linux" && latest.supportedOS.includes("linux") && latest.supportedOS.includes("windows");
   const onNewest = !install || Boolean(newest && bare(install.version) === bare(newest));
   if (both && onNewest && canGet(latest, config.os) && !pulledVerified(latest) && !isLocal(entry.id) && !install?.local && !install?.installer && !busy)
     manage.push({
+      glyph: <RefreshCw size={15} aria-hidden="true" />,
       text: install?.wine ? t`Switch to the Linux version` : install ? t`Switch to the Windows version (Wine)` : t`Install the Windows version (Wine)`,
       act: () => void get(latest, undefined, { platform: install?.wine ? "linux" : "windows" }),
     });
-  // While the download cache keeps Selected titles: this one in it or out, as its Manage tab has it (cache-page.tsx).
   const cache = cacheOf(settings.cache, config.cacheDir ?? "");
   if (cache.mode === "selected" && !isOwn(entry.id) && entry.slug) {
     const kept = isSelected(cache, entry.id);
     manage.push({
+      glyph: <HardDrive size={15} aria-hidden="true" />,
       text: kept
         ? t({ message: "Stop keeping in download cache", comment: "Menu item: the download cache no longer keeps this app's newest release" })
         : t({ message: "Keep in download cache", comment: "Toggle on an app's Manage tab: the download cache keeps this app's newest release" }),
       act: () => setSettings((s) => ({ ...s, cache: withSelected(s.cache, entry, !kept) })),
     });
   }
-  // Installed only: its installed version's file (every system's, when those are kept) into the cache now.
   if (cache.mode === "installed" && install && !install.local && !isOwn(entry.id) && entry.slug)
     manage.push({
+      glyph: <HardDriveDownload size={15} aria-hidden="true" />,
       text: t({ message: "Cache now", comment: "Menu item: the download cache keeps this installed app's file now" }),
       act: () => requestCache([entry.id]),
     });
   manage.push({
+    glyph: hidden ? <Eye size={15} aria-hidden="true" /> : <EyeOff size={15} aria-hidden="true" />,
     text: hidden ? t`Show in library` : t`Hide from library`,
     act: () => setSettings({ ...settings, hidden: hidden ? settings.hidden!.filter((h) => h !== entry.id) : [...(settings.hidden ?? []), entry.id] }),
   });
-  // After a line: both ask before deleting the files; taking an app out of the library alone doesn't.
   const leave: Item[] = [];
-  if (install && !install.local && !busy) leave.push({ text: t`Uninstall`, act: () => confirmUninstall({ entry }), kind: "danger" });
-  // Asks whether its files go too, or stay where they are.
-  if (install && !install.local) leave.push({ text: t`Remove from library…`, act: () => confirmUninstall({ entry, remove: true }), kind: "danger" });
-  else leave.push({ text: t`Remove from library`, act: () => void remove(entry.id), kind: "danger" });
+  if (install && !install.local && !busy) leave.push({ glyph: <Trash2 size={15} aria-hidden="true" />, text: t`Uninstall`, act: () => confirmUninstall({ entry }), kind: "danger" });
+  if (install && !install.local) leave.push({ glyph: <CircleMinus size={15} aria-hidden="true" />, text: t`Remove from library…`, act: () => confirmUninstall({ entry, remove: true }), kind: "danger" });
+  else leave.push({ glyph: <CircleMinus size={15} aria-hidden="true" />, text: t`Remove from library`, act: () => void remove(entry.id), kind: "danger" });
 
   const picked = install?.launch?.programs ?? [];
   const pick = (programs: string[]) => install && setLaunch(entry.id, { ...install.launch, programs: programs.length ? programs : undefined });
@@ -566,7 +687,7 @@ function MenuItems({ entry, onOpen, close, escape, card }: { entry: Entry; onOpe
   // Only while the pointer heads for the open submenu does that wait, as it crosses other items on its way into it; resting there a moment then switches.
   // Only a moving pointer counts: a menu opening under one that's resting (a right-click, a key, a long press) opens no submenu by itself, so Escape closes the menu.
   const hover = (key?: Sub["key"]) => (e: PointerEv) => {
-    if (e.pointerType !== "mouse") return;
+    if (inCard || e.pointerType !== "mouse") return;
     clearTimeout(pending.current);
     const next = () => setSub((s) => (key ? (s?.key === key ? s : { key, by: "hover" }) : null));
     if (sub && sub.key !== key && heading(e.clientX, e.clientY)) pending.current = setTimeout(next, AIM_RESTS);
@@ -593,14 +714,18 @@ function MenuItems({ entry, onOpen, close, escape, card }: { entry: Entry; onOpe
     return !((d1 < 0 || d2 < 0 || d3 < 0) && (d1 > 0 || d2 > 0 || d3 > 0));
   };
   const choose = (act: () => void) => () => (close(), act());
+  const itemClass = inCard
+    ? "flex items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[13px] whitespace-nowrap text-white focus:outline-0 disabled:text-white/45 enabled:hover:bg-white/14 enabled:focus-visible:bg-white/14"
+    : MENU_ITEM;
+  const hrClass = inCard ? "mx-1 my-1 border-0 border-t border-white/15" : MENU_HR;
   const item = ({ text, act, kind, disabled, note, sub: open, glyph }: Item, inSub = false): ReactNode =>
     open ? (
-      <Fragment key={text}>{opens(open, text)}</Fragment>
+      <Fragment key={text}>{opens(open, text, glyph)}</Fragment>
     ) : (
       <Fragment key={text}>
-        <button type="button" role="menuitem" data-item className={`${kind ? `${kind} text-danger ` : ""}${MENU_ITEM}`} disabled={disabled} onClick={choose(act)} onPointerMove={inSub ? undefined : hover()}>
+        <button type="button" role="menuitem" data-item className={`${kind ? `${kind} text-danger ` : ""}${itemClass}`} disabled={disabled} onClick={choose(act)} onPointerMove={inSub ? undefined : hover()}>
           {glyph}
-          {text}
+          <span className="truncate">{text}</span>
         </button>
         {note && <p className={MENU_NOTE}>{note}</p>}
       </Fragment>
@@ -611,23 +736,40 @@ function MenuItems({ entry, onOpen, close, escape, card }: { entry: Entry; onOpe
       role="menuitem"
       data-item
       data-sub={key}
-      className={MENU_ITEM}
+      className={itemClass}
       aria-haspopup="menu"
       aria-expanded={showing(key)}
-      // A click opens it; a second one, or Confirm on a controller, closes it. Opened from a key or a controller, its first item takes focus.
       onClick={(e) => {
         if (sub?.key === key && sub.by === "click") setSub(key === "steam" ? { key: "manage", by: "click" } : null);
         else if (key === "manage" && sub?.key === "steam") setSub({ key: "manage", by: "click" });
-        else setSub({ key, by: "click", focus: e.detail === 0 });
+        else setSub({ key, by: "click", focus: inCard || e.detail === 0 });
       }}
       onPointerMove={hover(key)}
     >
       {glyph}
-      {text}
-      <ChevronRight size={14} className="game-menu-arrow ml-auto text-muted" aria-hidden="true" />
+      <span className="truncate">{text}</span>
+      <ChevronRight size={14} className={`game-menu-arrow ml-auto shrink-0 ${inCard ? "text-white/60" : "text-muted"}`} aria-hidden="true" />
     </button>
   );
   const submenu = (key: Sub["key"], label: string, children: ReactNode, className = "", scrollable = false) => {
+    if (inCard) {
+      if (sub?.key !== key) return null;
+      return (
+        <div ref={key === "steam" ? steamSubMenu : subMenu} className={`game-submenu in-card flex flex-col ${className}`} role="menu" aria-label={label}>
+          <button
+            type="button"
+            role="menuitem"
+            data-item
+            className="mb-1 flex items-center gap-1.5 rounded-lg border-b border-white/15 px-2 py-1.5 text-left text-xs font-semibold text-white/80 hover:bg-white/14 hover:text-white"
+            onClick={() => setSub(key === "steam" ? { key: "manage", by: "click" } : null)}
+          >
+            <ChevronLeft size={14} aria-hidden="true" />
+            <span>{label}</span>
+          </button>
+          {children}
+        </div>
+      );
+    }
     const here = places[key];
     const side = here?.side ?? "right";
     const isSteam = className.includes("steam");
@@ -655,8 +797,8 @@ function MenuItems({ entry, onOpen, close, escape, card }: { entry: Entry; onOpe
     "steam",
     t`Add to Steam`,
     <>
-      {item({ text: t`Launch through Quiver`, act: () => void shortcut((r) => native.addToSteam(r)) }, true)}
-      {item({ text: t`Bypass Quiver (no cloud saves)`, act: () => void shortcut((r) => native.addToSteam(r, true)) }, true)}
+      {item({ glyph: <Rocket size={15} aria-hidden="true" />, text: t`Launch through Quiver`, act: () => void shortcut((r) => native.addToSteam(r)) }, true)}
+      {item({ glyph: <Zap size={15} aria-hidden="true" />, text: t`Bypass Quiver (no cloud saves)`, act: () => void shortcut((r) => native.addToSteam(r, true)) }, true)}
     </>,
     "steam",
   );
@@ -690,170 +832,183 @@ function MenuItems({ entry, onOpen, close, escape, card }: { entry: Entry; onOpe
     }
   };
 
-  return (
-    <div ref={root} className="game-menu flex flex-col" data-arrows="" onKeyDown={keys} onPointerMoveCapture={track}>
-      {main && <MainItem main={main} onClick={choose(main.act)} onPointerMove={hover()} />}
-      {/* Under the main item: App page, Open folder, its repository and Manage; the rest under a line. */}
-      {item({ glyph: <Info size={15} aria-hidden="true" />, text: t`App page`, act: onOpen })}
-      {openFolder && item(openFolder)}
-      {repo && item(repo)}
-      {opens("manage", t({ message: "Manage", comment: "Menu item opening an app's folder, shortcuts and uninstalling" }), <Folder size={15} aria-hidden="true" />)}
-      {submenu(
-        "manage",
-        t({ message: "Manage", comment: "Menu item opening an app's folder, shortcuts and uninstalling" }),
+  const inCardSub = inCard && sub !== null;
+  const managePanel = submenu(
+    "manage",
+    t({ message: "Manage", comment: "Menu item opening an app's folder, shortcuts and uninstalling" }),
+    <>
+      {manage.map((i) => (
+        <Fragment key={i.text}>
+          {item(i, true)}
+          {!inCard && i.sub === "steam" && steamChoices}
+        </Fragment>
+      ))}
+      <hr className={hrClass} />
+      {leave.map((i) => item(i, true))}
+      {(inLibrary || install) && (
         <>
-          {manage.map((i) => (
-            <Fragment key={i.text}>
-              {item(i, true)}
-              {i.sub === "steam" && steamChoices}
-            </Fragment>
+          <hr className={hrClass} />
+          {item({ glyph: <Settings2 size={15} aria-hidden="true" />, text: t({ message: "All options…", comment: "Menu item, last under Manage: opens the app's page at its Manage tab" }), act: () => (askManage(entry.id), onOpen()) }, true)}
+        </>
+      )}
+    </>,
+  );
+  const programsPanel = submenu(
+    "programs",
+    t`Play with`,
+    <>
+      <div className={SUBMENU_SCROLL} onScroll={haloMoved}>
+        {found === null ? (
+          <button type="button" role="menuitem" data-item className={itemClass} disabled>
+            <Trans>Looking for programs…</Trans>
+          </button>
+        ) : (
+          [...found, ...picked.filter((p) => !found.includes(p))].map((p) => (
+            <button key={p} type="button" role="menuitemcheckbox" data-item className={itemClass} aria-checked={picked.includes(p)} title={p} onClick={() => togglePlay(p)}>
+              <span className={MENU_CHECK}>{picked.includes(p) && <Check size={14} />}</span>
+              {fileName(p)}
+              {p !== fileName(p) && <span className="game-menu-path min-w-0 max-w-[180px] overflow-hidden text-ellipsis text-xs text-muted">{p.slice(0, -fileName(p).length - 1)}</span>}
+            </button>
+          ))
+        )}
+        {found?.length === 0 && picked.length === 0 && (
+          <p className={MENU_NOTE}>
+            <Trans>No programs found in its folder.</Trans>
+          </p>
+        )}
+      </div>
+      <div className={SUBMENU_FOOT}>
+        <hr className={hrClass} />
+        {item({ glyph: <FileSearch size={15} aria-hidden="true" />, text: t`Choose another…`, act: () => void chooseAnother() }, true)}
+        {picked.length > 0 && item({ text: t`Let Quiver choose`, act: () => pick([]) }, true)}
+      </div>
+    </>,
+    "",
+    true,
+  );
+  const addPanel = submenu(
+    "add",
+    t({ message: "Add to playlist", comment: "Menu item opening the playlists to add an app to" }),
+    <>
+      {playlists.length > 0 && (
+        <div className={SUBMENU_SCROLL} onScroll={haloMoved}>
+          {playlists.map((c) => (
+            <button key={c.key} type="button" role="menuitemcheckbox" data-item className={itemClass} aria-checked={on(c.key)} onClick={() => toggle(c.key)}>
+              <span className={MENU_CHECK}>{on(c.key) && <Check size={14} />}</span>
+              {c.name}
+            </button>
           ))}
-          <hr className={MENU_HR} />
-          {leave.map((i) => item(i, true))}
-          {/* The rest of what the app's page has under Manage: its mods, launch options, updates and artwork. */}
-          {(inLibrary || install) && (
+        </div>
+      )}
+      <div className={`${SUBMENU_FOOT} ${playlists.length > 0 ? "mt-1 border-t border-line pt-1" : ""}`}>
+        <input
+          data-item
+          className={MENU_NEW}
+          aria-label={t`New playlist`}
+          placeholder={t`+ New playlist…`}
+          maxLength={60}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), addNew())}
+        />
+      </div>
+    </>,
+    "",
+    true,
+  );
+  const tagsPanel =
+    inLibrary &&
+    submenu(
+      "tags",
+      t({ message: "Tags", comment: "Menu item opening the player's tags for an app" }),
+      <>
+        {(allTags.length > 0 || theirTags.length > 0) && (
+          <div className={SUBMENU_SCROLL} onScroll={haloMoved}>
+            {allTags.map((tag) => (
+              <button key={tag} type="button" role="menuitemcheckbox" data-item className={itemClass} aria-checked={hasTag(tag)} onClick={() => toggleTag(tag)}>
+                <span className={MENU_CHECK}>{hasTag(tag) && <Check size={14} />}</span>
+                {tag}
+              </button>
+            ))}
+            {theirTags.length > 0 && (
+              <>
+                <div className={MENU_HEADING}>
+                  <Trans comment="Heading in an app's Tags menu, over the tags the catalog gave it">From the catalog</Trans>
+                </div>
+                {theirTags.map((tag) => (
+                  <button key={tag} type="button" role="menuitemcheckbox" data-item className={itemClass} aria-checked={!hiddenOnApp(settings.hiddenTags, entry.id, tag)} onClick={() => toggleTheirs(tag)}>
+                    <span className={MENU_CHECK}>{!hiddenOnApp(settings.hiddenTags, entry.id, tag) && <Check size={14} />}</span>
+                    {tagLabel(tag)}
+                  </button>
+                ))}
+              </>
+            )}
+          </div>
+        )}
+        <div className={`${SUBMENU_FOOT} ${allTags.length > 0 || theirTags.length > 0 ? "mt-1 border-t border-line pt-1" : ""}`}>
+          <input
+            data-item
+            className={MENU_NEW}
+            aria-label={t`Add a tag`}
+            placeholder={t`+ New tag…`}
+            maxLength={50}
+            value={newTag}
+            onChange={(e) => setNewTag(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), addTag())}
+          />
+          {(allTags.length > 0 || theirTags.length > 0) && (
             <>
-              <hr className={MENU_HR} />
-              {item({ text: t({ message: "All options…", comment: "Menu item, last under Manage: opens the app's page at its Manage tab" }), act: () => (askManage(entry.id), onOpen()) }, true)}
+              <hr className={hrClass} />
+              {item({ glyph: <Tags size={15} aria-hidden="true" />, text: t({ message: "Manage tags…", comment: "Menu item: rename or delete the player's tags, in Settings" }), act: manageTags }, true)}
             </>
           )}
-        </>,
-      )}
-      <hr className={MENU_HR} />
-      {/* The rest, folded under More till it's opened, in the menu itself. */}
-      <button type="button" role="menuitem" data-item className={`game-menu-more ${MENU_ITEM}`} aria-expanded={more} onClick={(e) => (setSub(null), setMore(!more), e.currentTarget.focus())} onPointerMove={hover()}>
+        </div>
+      </>,
+      "",
+      true,
+    );
+
+  if (inCardSub) {
+    return (
+      <div ref={root} className="game-menu flex flex-col" data-arrows="" onKeyDown={keys}>
+        {sub.key === "manage" && managePanel}
+        {sub.key === "steam" && steamChoices}
+        {sub.key === "programs" && programsPanel}
+        {sub.key === "add" && addPanel}
+        {sub.key === "tags" && tagsPanel}
+      </div>
+    );
+  }
+
+  return (
+    <div ref={root} className="game-menu flex flex-col" data-arrows="" onKeyDown={keys} onPointerMoveCapture={track}>
+      {!inCard && main && <MainItem main={main} onClick={choose(main.act)} onPointerMove={hover()} />}
+      {!inCard && item({ glyph: <Info size={15} aria-hidden="true" />, text: t`App page`, act: onOpen })}
+      {!inCard && openFolder && item(openFolder)}
+      {repo && item(repo)}
+      {opens("manage", t({ message: "Manage", comment: "Menu item opening an app's folder, shortcuts and uninstalling" }), <Folder size={15} aria-hidden="true" />)}
+      {!inCard && managePanel}
+      <hr className={hrClass} />
+      <button type="button" role="menuitem" data-item className={`game-menu-more ${itemClass}`} aria-expanded={more} onClick={(e) => (setSub(null), setMore(!more), e.currentTarget.focus())} onPointerMove={hover()}>
         <MoreHorizontal size={15} aria-hidden="true" />
         {t({ message: "More", comment: "Menu item on an app's menu: unfolds the rest of its items under it" })}
-        <ChevronDown size={14} className={`game-menu-arrow ml-auto text-muted transition-transform duration-150 ${more ? "rotate-180" : ""}`} aria-hidden="true" />
+        <ChevronDown size={14} className={`game-menu-arrow ml-auto ${inCard ? "text-white/60" : "text-muted"} transition-transform duration-150 ${more ? "rotate-180" : ""}`} aria-hidden="true" />
       </button>
       {more && (
         <>
-      {top.map((i) => item(i))}
-      {programsOn && opens("programs", t`Play with`, <AppWindow size={15} aria-hidden="true" />)}
-      {submenu(
-        "programs",
-        t`Play with`,
-        <>
-          <div className={SUBMENU_SCROLL} onScroll={haloMoved}>
-            {/* Ticked, Play starts it; with more than one ticked, Play asks which. */}
-            {found === null ? (
-              <button type="button" role="menuitem" data-item className={MENU_ITEM} disabled>
-                <Trans>Looking for programs…</Trans>
-              </button>
-            ) : (
-              [...found, ...picked.filter((p) => !found.includes(p))].map((p) => (
-                <button key={p} type="button" role="menuitemcheckbox" data-item className={MENU_ITEM} aria-checked={picked.includes(p)} title={p} onClick={() => togglePlay(p)}>
-                  <span className={MENU_CHECK}>{picked.includes(p) && <Check size={14} />}</span>
-                  {fileName(p)}
-                  {p !== fileName(p) && <span className="game-menu-path min-w-0 max-w-[180px] overflow-hidden text-ellipsis text-xs text-muted">{p.slice(0, -fileName(p).length - 1)}</span>}
-                </button>
-              ))
-            )}
-            {found?.length === 0 && picked.length === 0 && (
-              <p className={MENU_NOTE}>
-                <Trans>No programs found in its folder.</Trans>
-              </p>
-            )}
-          </div>
-          <div className={SUBMENU_FOOT}>
-            <hr className={MENU_HR} />
-            {item({ text: t`Choose another…`, act: () => void chooseAnother() }, true)}
-            {picked.length > 0 && item({ text: t`Let Quiver choose`, act: () => pick([]) }, true)}
-          </div>
-        </>,
-        "",
-        true,
-      )}
-      {opens("add", t({ message: "Add to playlist", comment: "Menu item opening the playlists to add an app to" }), <ListPlus size={15} aria-hidden="true" />)}
-      {submenu(
-        "add",
-        t({ message: "Add to playlist", comment: "Menu item opening the playlists to add an app to" }),
-        <>
-          {playlists.length > 0 && (
-            <div className={SUBMENU_SCROLL} onScroll={haloMoved}>
-              {playlists.map((c) => (
-                <button key={c.key} type="button" role="menuitemcheckbox" data-item className={MENU_ITEM} aria-checked={on(c.key)} onClick={() => toggle(c.key)}>
-                  <span className={MENU_CHECK}>{on(c.key) && <Check size={14} />}</span>
-                  {c.name}
-                </button>
-              ))}
-            </div>
-          )}
-          <div className={`${SUBMENU_FOOT} ${playlists.length > 0 ? "mt-1 border-t border-line pt-1" : ""}`}>
-            <input
-              data-item
-              className={MENU_NEW}
-              aria-label={t`New playlist`}
-              placeholder={t`+ New playlist…`}
-              maxLength={60}
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), addNew())}
-            />
-          </div>
-        </>,
-        "",
-        true,
-      )}
-      {inLibrary && opens("tags", t({ message: "Tags", comment: "Menu item opening the player's tags for an app" }), <Tag size={15} aria-hidden="true" />)}
-      {inLibrary &&
-        submenu(
-          "tags",
-          t({ message: "Tags", comment: "Menu item opening the player's tags for an app" }),
-          <>
-            {(allTags.length > 0 || theirTags.length > 0) && (
-              <div className={SUBMENU_SCROLL} onScroll={haloMoved}>
-                {allTags.map((tag) => (
-                  <button key={tag} type="button" role="menuitemcheckbox" data-item className={MENU_ITEM} aria-checked={hasTag(tag)} onClick={() => toggleTag(tag)}>
-                    <span className={MENU_CHECK}>{hasTag(tag) && <Check size={14} />}</span>
-                    {tag}
-                  </button>
-                ))}
-                {theirTags.length > 0 && (
-                  <>
-                    <div className={MENU_HEADING}>
-                      <Trans comment="Heading in an app's Tags menu, over the tags the catalog gave it">From the catalog</Trans>
-                    </div>
-                    {theirTags.map((tag) => (
-                      <button key={tag} type="button" role="menuitemcheckbox" data-item className={MENU_ITEM} aria-checked={!hiddenOnApp(settings.hiddenTags, entry.id, tag)} onClick={() => toggleTheirs(tag)}>
-                        <span className={MENU_CHECK}>{!hiddenOnApp(settings.hiddenTags, entry.id, tag) && <Check size={14} />}</span>
-                        {tagLabel(tag)}
-                      </button>
-                    ))}
-                  </>
-                )}
-              </div>
-            )}
-            <div className={`${SUBMENU_FOOT} ${allTags.length > 0 || theirTags.length > 0 ? "mt-1 border-t border-line pt-1" : ""}`}>
-              <input
-                data-item
-                className={MENU_NEW}
-                aria-label={t`Add a tag`}
-                placeholder={t`+ New tag…`}
-                maxLength={50}
-                value={newTag}
-                onChange={(e) => setNewTag(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), addTag())}
-              />
-              {(allTags.length > 0 || theirTags.length > 0) && (
-                <>
-                  <hr className={MENU_HR} />
-                  {item({ text: t({ message: "Manage tags…", comment: "Menu item: rename or delete the player's tags, in Settings" }), act: manageTags }, true)}
-                </>
-              )}
-            </div>
-          </>,
-          "",
-          true,
-        )}
-      {/* In the library: the first of several apps to change at once (library-ticking.tsx). */}
-      {tickToggle && inLibrary && item({ glyph: <SquareCheck size={15} aria-hidden="true" />, text: ticked ? t({ message: "Unselect", comment: "Menu item: takes an app out of the apps selected in the library" }) : t({ message: "Select", comment: "Menu item: selects an app in the library, to change several at once" }), act: () => tickToggle([entry.id]) })}
+          {top.map((i) => item(i))}
+          {programsOn && opens("programs", t`Play with`, <AppWindow size={15} aria-hidden="true" />)}
+          {!inCard && programsPanel}
+          {opens("add", t({ message: "Add to playlist", comment: "Menu item opening the playlists to add an app to" }), <ListPlus size={15} aria-hidden="true" />)}
+          {!inCard && addPanel}
+          {inLibrary && opens("tags", t({ message: "Tags", comment: "Menu item opening the player's tags for an app" }), <Tag size={15} aria-hidden="true" />)}
+          {!inCard && tagsPanel}
+          {tickToggle && inLibrary && item({ glyph: <SquareCheck size={15} aria-hidden="true" />, text: ticked ? t({ message: "Unselect", comment: "Menu item: takes an app out of the apps selected in the library" }) : t({ message: "Select", comment: "Menu item: selects an app in the library, to change several at once" }), act: () => tickToggle([entry.id]) })}
         </>
       )}
-      {/* A library card's: Library look, at its Cards. */}
       {card && (
         <>
-          <hr className={MENU_HR} />
+          <hr className={hrClass} />
           {item({ glyph: <SlidersHorizontal size={15} aria-hidden="true" />, text: t({ message: "Custom. card look", comment: "Menu item on a library card's menu, Customise short: opens Library look at its Cards" }), act: () => window.dispatchEvent(new Event(CUSTOMISE_CARDS)) })}
           {item({ glyph: <MoveHorizontal size={15} aria-hidden="true" />, text: t({ message: "Scroll behavior", comment: "Menu item on a library card's menu: opens Settings → Navigation at Mouse and rows" }), act: () => window.dispatchEvent(new Event(SCROLL_SETTINGS)) })}
         </>

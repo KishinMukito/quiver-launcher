@@ -6,7 +6,7 @@
  * early by asking, and right away, a release VirusTotal warned of or flagged asks first when the player installs it, though
  * an automatic update takes it without asking (store.tsx `installNow`).
  */
-import { Download, Clock, PackageCheck, Rocket, ShieldCheck, Zap } from "lucide-react";
+import { Download, Clock, PackageCheck, Rocket, ShieldCheck, ShieldQuestion } from "lucide-react";
 import type { ReactNode } from "react";
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
@@ -76,7 +76,7 @@ export function AppUpdatesSetting({ inSetup = false }: { inSetup?: boolean }) {
         )}
         {option(
           "newest",
-          <Zap size={22} aria-hidden="true" />,
+          <ShieldQuestion size={22} aria-hidden="true" />,
           t({ message: "Newest right away", comment: "How apps update: to the newest release as soon as it's out, without waiting 48 hours" }),
           t`Updates install as soon as they come out, without asking first. If one turns out to be harmful, you may already have it before Quiver can withdraw it. Quiver still stops releases it has blocked.`,
         )}

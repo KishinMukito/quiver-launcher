@@ -4,6 +4,7 @@
  * sidebar stays in place under the top bar as the app's page scrolls.
  */
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent as KeyEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
+import { lookSettingsFor } from "./look-own";
 import { Check, EyeOff, Folder, Pin, X } from "lucide-react";
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
@@ -28,7 +29,7 @@ export function SidebarLayout({ side, children }: { side: ReactNode; children: R
   const split = useRef<HTMLDivElement>(null);
   // While dragging, the width so far; saved when let go.
   const [dragged, setDragged] = useState<number>();
-  const width = dragged ?? settings.sidebarWidth;
+  const width = dragged ?? lookSettingsFor(settings, "sidebar").sidebarWidth;
   const [height, setHeight] = useState(0);
   useLayoutEffect(() => {
     // What the page scrolls in: under the top bar, to the window's bottom.

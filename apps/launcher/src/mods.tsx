@@ -6,7 +6,7 @@
  * is touched.
  */
 import { useEffect, useMemo, useState } from "react";
-import { Puzzle } from "lucide-react";
+import { ArrowUpCircle, Download, ExternalLink, Puzzle, RefreshCw, Trash2 } from "lucide-react";
 import { msg, plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { Entry, ModSettings } from "@quiverlauncher/api";
@@ -264,9 +264,10 @@ function ModsDialog({ name, slug, folder, dir, mods, onClose }: { name: string; 
           {pkg?.url && (
             <button
               type="button"
-              className="link-button cursor-pointer justify-self-start border-0 bg-transparent p-0 text-xs font-normal text-accent underline hover:text-strong focus-visible:text-strong"
+              className="link-button inline-flex cursor-pointer items-center gap-1 justify-self-start border-0 bg-transparent p-0 text-xs font-normal text-accent underline hover:text-strong focus-visible:text-strong"
               onClick={() => void native.openUrl(pkg.url)}
             >
+              <ExternalLink size={14} aria-hidden="true" />
               {site ? <Trans>Open on {site}</Trans> : <Trans>Open on its site</Trans>}
             </button>
           )}
@@ -288,6 +289,7 @@ function ModsDialog({ name, slug, folder, dir, mods, onClose }: { name: string; 
                   className="primary inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg bg-accent px-4 py-[7px] text-[13px] font-semibold text-on-accent transition-colors hover:bg-accent-hover"
                   onClick={() => askOrInstall(pkg)}
                 >
+                  <Download size={16} aria-hidden="true" />
                   <Trans comment="Button that installs a mod">Install</Trans>
                 </button>
               )}
@@ -296,6 +298,7 @@ function ModsDialog({ name, slug, folder, dir, mods, onClose }: { name: string; 
                   className="primary inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg bg-accent px-4 py-[7px] text-[13px] font-semibold text-on-accent transition-colors hover:bg-accent-hover"
                   onClick={() => void update(pkg)}
                 >
+                  <ArrowUpCircle size={16} aria-hidden="true" />
                   <Trans comment="Button that updates a mod">Update</Trans>
                 </button>
               )}
@@ -304,6 +307,7 @@ function ModsDialog({ name, slug, folder, dir, mods, onClose }: { name: string; 
                   className="inline-flex min-h-9 items-center justify-center gap-1.5 rounded-lg bg-field px-4 py-[7px] text-[13px] font-semibold text-fg transition-colors hover:bg-field-hover hover:text-strong"
                   onClick={() => void uninstall(key)}
                 >
+                  <Trash2 size={16} aria-hidden="true" />
                   <Trans>Uninstall</Trans>
                 </button>
               )}
@@ -331,7 +335,8 @@ function ModsDialog({ name, slug, folder, dir, mods, onClose }: { name: string; 
       >
         <div className="detail-body flex flex-col gap-3 px-6 pt-5 pb-6">
           <div className="mods-head flex items-center justify-between gap-3">
-            <h2 className="m-0 text-lg font-semibold text-strong">
+            <h2 className="m-0 inline-flex items-center gap-2 text-lg font-semibold text-strong">
+              <Puzzle size={20} className="text-accent" aria-hidden="true" />
               <Trans>Mods for {name}</Trans>
             </h2>
             <div className="row flex flex-wrap items-center gap-2">
@@ -340,6 +345,7 @@ function ModsDialog({ name, slug, folder, dir, mods, onClose }: { name: string; 
                 onClick={() => setLoads((n) => n + 1)}
                 disabled={!packages}
               >
+                <RefreshCw size={16} aria-hidden="true" />
                 <Trans>Refresh</Trans>
               </button>
               <button

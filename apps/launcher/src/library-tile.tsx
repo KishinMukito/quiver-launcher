@@ -32,6 +32,9 @@ import type { Stack } from "./group";
 import { useTicked } from "./library-ticking";
 import type { CardImage, CardSize, LibraryDetail, NameOrder } from "./view";
 
+/** Hero or header artwork URL for a card's dynamic library background. */
+const heroOf = (entry: Entry) => entry.libraryArt?.hero || entry.libraryArt?.header || coverOf(entry);
+
 /** The large name and the small one under it: the app's, and every game it's based on, as the catalog's cards list them. */
 /** A mouse's click (not a key's, a controller's or a finger's), which View options' Clicking a card is about. */
 const byMouse = (e: { detail: number; nativeEvent: Event }) => e.detail > 0 && !["touch", "pen"].includes((e.nativeEvent as PointerEvent).pointerType);
@@ -322,6 +325,7 @@ const Tile = memo(function Tile({
       ref={card}
       className="entry-card library-tile"
       data-slug={entry.slug}
+      data-hero={heroOf(entry) || undefined}
       data-letter={letter}
       data-copy={copy}
       data-installed={Boolean(install)}
@@ -801,7 +805,7 @@ const Game = memo(
       onOpen(chosen ?? mine);
     };
     return (
-      <article ref={article} className="entry-card library-tile game-tile" data-game={game.slug} data-letter={letter} data-copy={copy} data-installed={installed} data-busy={busy ? "" : undefined} data-round={(!busy && (apps > 1 || Boolean(ready))) || undefined} data-tick={tick || undefined} data-ticked={ticked || undefined} onClickCapture={clickGame}>
+      <article ref={article} className="entry-card library-tile game-tile" data-game={game.slug} data-hero={heroOf(chosen ?? first) || undefined} data-letter={letter} data-copy={copy} data-installed={installed} data-busy={busy ? "" : undefined} data-round={(!busy && (apps > 1 || Boolean(ready))) || undefined} data-tick={tick || undefined} data-ticked={ticked || undefined} onClickCapture={clickGame}>
         <Popover
           label={title}
           panelLabel={t`Ways to play ${title}`}

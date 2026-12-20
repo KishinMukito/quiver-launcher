@@ -9,7 +9,30 @@ import { native, type PadLabels } from "./native";
 import { tvModeOn, useLauncher } from "./store";
 import { DEFAULT_PAD, buttonsNow, confirmButton, haloMoved, label, pageArea, quickButton, takesText, withDefaults, type Action, type Bindings } from "./spatial";
 import { boxZoom } from "./zoom";
-import { PadGlyph } from "./pad-glyph";
+import { ArrowUpToLine, Check, ChevronsUpDown, Ellipsis, Keyboard, Play, Undo2 } from "lucide-react";
+import { PadGlyph, isFace } from "./pad-glyph";
+
+/** Action icon shown beside each controller hint (or inside the lit face button in Icons prompt mode). */
+function HintIcon({ action }: { action: string }) {
+  switch (action) {
+    case "confirm":
+      return <Check size={13} aria-hidden="true" />;
+    case "back":
+      return <Undo2 size={13} aria-hidden="true" />;
+    case "options":
+      return <Ellipsis size={13} aria-hidden="true" />;
+    case "quick":
+      return <Play size={13} aria-hidden="true" />;
+    case "top":
+      return <ArrowUpToLine size={13} aria-hidden="true" />;
+    case "scrollDown":
+      return <ChevronsUpDown size={13} aria-hidden="true" />;
+    case "keyboard":
+      return <Keyboard size={13} aria-hidden="true" />;
+    default:
+      return null;
+  }
+}
 
 /**
  * Something the launcher's told of and can ask for (the controllers, what they call their buttons), kept once for
@@ -52,7 +75,7 @@ export function TabPrompt({ step }: { step: "prevTab" | "nextTab" | "back" }) {
   const labels = usePadLabels();
   const binding = withDefaults(settings.pad, DEFAULT_PAD)[step][0];
   if (!pads.length || settings.padOff || settings.padHintsOff || labels?.desktop || !binding) return null;
-  const generic = settings.padPrompts === "generic";
+  const generic = Boolean(settings.padPrompts);
   return (
     <span
       className={`tab-prompt shrink-0 self-center rounded-lg bg-field text-xs font-semibold tracking-[0.02em] text-text-3 shadow-[0_2px_0_var(--line-strong),0_4px_10px_var(--shadow)] [.tv-mode_.topbar_&]:mt-0 [.app-page[data-tv]_.app-path_.back-link_&]:m-0 [.app-page[data-tv]_.app-path_.back-link_&]:ml-1 ${
@@ -120,8 +143,9 @@ export function PadHints() {
   const bound = withDefaults(settings.pad, DEFAULT_PAD);
   const quickGlyph = shown && !labels?.desktop && bound.quick[0] ? label("pad", bound.quick[0], labels) : "";
   const confirmGlyph = shown && bound.confirm[0] ? label("pad", bound.confirm[0], labels) : "";
-  // Generic prompts: the face button by its place, drawn as four circles (app.css), in place of its name.
-  const generic = settings.padPrompts === "generic";
+  // Generic prompts: the face button by its place, drawn as four circles, in place of its name.
+  const generic = Boolean(settings.padPrompts);
+  const iconFaces = settings.padPrompts === "icons";
   const quickFace = generic && bound.quick[0] ? (FACE_PLACE[bound.quick[0]] ?? "") : "";
   const confirmFace = generic && bound.confirm[0] ? (FACE_PLACE[bound.confirm[0]] ?? "") : "";
   const glyphs = useRef({ quickGlyph, confirmGlyph, quickFace, confirmFace });
@@ -247,12 +271,14 @@ export function PadHints() {
       });
   const hint = ({ action, bindings, does }: (typeof hints)[number]) => {
     const isMinor = !MAIN.includes(action);
+    const icon = <HintIcon action={action} />;
+    const inlineIcon = !settings.padHintIconsOff && !(iconFaces && bindings.some(isFace)) ? icon : null;
     return (
       <span key={action} className={`inline-flex items-center gap-2${isMinor ? " opacity-55" : ""}`} data-action={action} data-minor={isMinor ? "" : undefined}>
         {generic ? (
           <span className="pad-glyph pad-glyph-drawn inline-flex h-auto min-w-0 gap-0.5 border-0 p-0 text-strong [&_.pad-shape]:size-6">
             {bindings.map((b) => (
-              <PadGlyph key={b} binding={b} labels={labels} generic />
+              <PadGlyph key={b} binding={b} labels={labels} generic icon={iconFaces && isFace(b) ? icon : undefined} />
             ))}
           </span>
         ) : (
@@ -260,7 +286,10 @@ export function PadHints() {
             {bindings.map((b) => nameOf(b, labels)).join(" ")}
           </span>
         )}
-        {does}
+        <span className="inline-flex items-center gap-1">
+          {inlineIcon}
+          {does}
+        </span>
       </span>
     );
   };

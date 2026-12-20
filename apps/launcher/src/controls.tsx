@@ -1,6 +1,6 @@
 /** Settings: the controllers connected now, and keyboard and controller bindings. */
 import { useState, type ReactNode } from "react";
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpToLine, Check, ChevronLeft, ChevronRight, ChevronsDown, ChevronsUp, Ellipsis, Gamepad2, Keyboard, Play, Redo2, SkipBack, SkipForward, Undo2, Zap } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ArrowUpToLine, Check, ChevronLeft, ChevronRight, ChevronsDown, ChevronsUp, CircleOff, Ellipsis, FlaskConical, Gamepad2, Keyboard, Play, Plug, Redo2, Shapes, SkipBack, SkipForward, Undo2, Zap } from "lucide-react";
 import { PadGlyph } from "./pad-glyph";
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
@@ -58,19 +58,20 @@ export function ControlSettings() {
           <div className="segmented relative isolate inline-flex flex-none gap-0.5 rounded-lg bg-field p-[3px] max-[520px]:min-w-0 max-[520px]:max-w-full max-[520px]:flex-[0_1_auto] max-[520px]:flex-wrap" role="group" aria-label={t({ message: "Controller activates Simple mode", comment: "Setting: the library's Simple layout with a controller" })}>
             {(
               [
-                ["off", t({ message: "Off", comment: "Controller activates Simple mode: never" })],
-                ["connection", t({ message: "Connection", comment: "Controller activates Simple mode: as soon as a controller is connected" })],
-                ["input", t({ message: "Input", comment: "Controller activates Simple mode: once a connected controller is pressed" })],
+                ["off", t({ message: "Off", comment: "Controller activates Simple mode: never" }), <CircleOff size={14} aria-hidden="true" />],
+                ["connection", t({ message: "Connection", comment: "Controller activates Simple mode: as soon as a controller is connected" }), <Plug size={14} aria-hidden="true" />],
+                ["input", t({ message: "Input", comment: "Controller activates Simple mode: once a connected controller is pressed" }), <Gamepad2 size={14} aria-hidden="true" />],
               ] as const
-            ).map(([v, says]) => (
+            ).map(([v, says, icon]) => (
               <button
                 key={v}
                 type="button"
-                className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-transparent px-2.5 py-[5px] text-[12.5px] font-medium whitespace-nowrap text-text-2 transition-[background-color,color] duration-180 hover:text-strong aria-[pressed=false]:hover:bg-[color-mix(in_srgb,var(--strong)_8%,transparent)] aria-pressed:bg-[var(--segment-on)] aria-pressed:text-strong aria-pressed:shadow-[0_1px_3px_var(--card-shadow),inset_0_0_0_1px_var(--line-strong)] in-[[data-glide]]:aria-pressed:bg-transparent in-[[data-glide]]:aria-pressed:shadow-none disabled:cursor-not-allowed max-[520px]:min-w-0 max-[520px]:px-1.5 max-[520px]:whitespace-normal"
+                className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-transparent px-2.5 py-[5px] text-[13px] font-medium whitespace-nowrap text-text-2 transition-[background-color,color] duration-180 hover:text-strong aria-[pressed=false]:hover:bg-[color-mix(in_srgb,var(--strong)_8%,transparent)] aria-pressed:bg-[var(--segment-on)] aria-pressed:text-strong aria-pressed:shadow-[0_1px_3px_var(--card-shadow),inset_0_0_0_1px_var(--line-strong)] aria-pressed:[&>svg]:text-accent in-[[data-glide]]:aria-pressed:bg-transparent in-[[data-glide]]:aria-pressed:shadow-none disabled:cursor-not-allowed max-[520px]:min-w-0 max-[520px]:px-1.5 max-[520px]:whitespace-normal [&>svg]:shrink-0 [&>svg]:text-muted"
                 aria-pressed={view.rowOnPad === v}
                 disabled={settings.padOff}
                 onClick={() => set({ rowOnPad: v })}
               >
+                {icon}
                 {says}
               </button>
             ))}
@@ -86,6 +87,15 @@ export function ControlSettings() {
         />
         <OptionText name={<Trans comment="Setting in Settings → Controllers → Controller: what the buttons do, along the bottom">Button hints</Trans>} description={<Trans>Show what the buttons do along the bottom while a controller is connected</Trans>} />
       </label>
+      <label className="toggle settings-dependent flex items-center gap-2">
+        <input
+          type="checkbox"
+          checked={!settings.padHintIconsOff}
+          disabled={settings.padOff || settings.padHintsOff}
+          onChange={(e) => setSettings({ ...settings, padHintIconsOff: !e.target.checked || undefined })}
+        />
+        <OptionText name={<Trans comment="Setting in Settings → Controllers → Controller: small action icons beside button hints">Action icons</Trans>} description={<Trans>Show a small icon beside each button hint</Trans>} />
+      </label>
       {/* As the controller used last names its buttons, or drawn by their places, the same for every controller (pad-glyph.tsx). */}
       <div className="view-options home-choice settings-dependent mr-[-12px] ml-5 grid w-auto max-w-none gap-1.5 px-3 py-0">
         <div className="view-choice -mx-2 flex min-h-12 items-center justify-between gap-4 rounded-lg px-2 py-2 transition-[background-color,color] duration-180 hover:bg-[color-mix(in_srgb,var(--accent)_8%,transparent)] max-[520px]:flex-wrap max-[520px]:gap-y-1.5">
@@ -95,18 +105,20 @@ export function ControlSettings() {
           <div className="segmented relative isolate inline-flex flex-none gap-0.5 rounded-lg bg-field p-[3px] max-[520px]:min-w-0 max-[520px]:max-w-full max-[520px]:flex-[0_1_auto] max-[520px]:flex-wrap" role="group" aria-label={t({ message: "Button prompts", comment: "Setting: how the controller's buttons are shown in the hints and prompts" })}>
             {(
               [
-                [undefined, t({ message: "Controller-specific", comment: "Button prompts: as the controller names its buttons, like A and B or ✕ and ○" })],
-                ["generic", t({ message: "Generic", comment: "Button prompts: drawn by the buttons' places, the same for every controller" })],
+                [undefined, t({ message: "Controller-specific", comment: "Button prompts: as the controller names its buttons, like A and B or ✕ and ○" }), <Gamepad2 size={14} aria-hidden="true" />],
+                ["generic", t({ message: "Generic", comment: "Button prompts: drawn by the buttons' places, the same for every controller" }), <Shapes size={14} aria-hidden="true" />],
+                ["icons", t({ message: "Icons", comment: "Button prompts: face buttons drawn by place with an action icon in the lit button" }), <FlaskConical size={14} aria-hidden="true" />],
               ] as const
-            ).map(([v, says]) => (
+            ).map(([v, says, icon]) => (
               <button
                 key={says}
                 type="button"
-                className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-transparent px-2.5 py-[5px] text-[12.5px] font-medium whitespace-nowrap text-text-2 transition-[background-color,color] duration-180 hover:text-strong aria-[pressed=false]:hover:bg-[color-mix(in_srgb,var(--strong)_8%,transparent)] aria-pressed:bg-[var(--segment-on)] aria-pressed:text-strong aria-pressed:shadow-[0_1px_3px_var(--card-shadow),inset_0_0_0_1px_var(--line-strong)] in-[[data-glide]]:aria-pressed:bg-transparent in-[[data-glide]]:aria-pressed:shadow-none disabled:cursor-not-allowed max-[520px]:min-w-0 max-[520px]:px-1.5 max-[520px]:whitespace-normal"
+                className="inline-flex flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-transparent px-2.5 py-[5px] text-[13px] font-medium whitespace-nowrap text-text-2 transition-[background-color,color] duration-180 hover:text-strong aria-[pressed=false]:hover:bg-[color-mix(in_srgb,var(--strong)_8%,transparent)] aria-pressed:bg-[var(--segment-on)] aria-pressed:text-strong aria-pressed:shadow-[0_1px_3px_var(--card-shadow),inset_0_0_0_1px_var(--line-strong)] aria-pressed:[&>svg]:text-accent in-[[data-glide]]:aria-pressed:bg-transparent in-[[data-glide]]:aria-pressed:shadow-none disabled:cursor-not-allowed max-[520px]:min-w-0 max-[520px]:px-1.5 max-[520px]:whitespace-normal [&>svg]:shrink-0 [&>svg]:text-muted"
                 aria-pressed={settings.padPrompts === v}
                 disabled={settings.padOff}
                 onClick={() => setSettings({ ...settings, padPrompts: v })}
               >
+                {icon}
                 {says}
               </button>
             ))}
@@ -206,7 +218,7 @@ export function BindingSettings() {
               ? bindings.pad[action].map((b, i) => (
                   <span key={b} className="pad-binds inline-flex items-center gap-1 max-[420px]:flex-wrap max-[420px]:justify-center">
                     {i > 0 && <span className="pad-or opacity-50">/</span>}
-                    <PadGlyph binding={b} labels={labels} generic={settings.padPrompts === "generic"} />
+                    <PadGlyph binding={b} labels={labels} generic={Boolean(settings.padPrompts)} />
                   </span>
                 ))
               : "—"

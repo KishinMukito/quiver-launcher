@@ -210,8 +210,8 @@ export function LibraryPage({
     const on = (e: MouseEvent) => {
       const el = e.target as Element | null;
       if (e.defaultPrevented || !el?.closest || !libraryBox.current) return;
-      // In the page's area that has the library in it (its box takes no room of its own, so the area is what's clicked).
-      if (!el.closest(".shell > main")?.contains(libraryBox.current) || el.closest("input, textarea, [contenteditable], [role=menu], [role=dialog]")) return;
+      // Ignore right-clicks inside an open app page overlay or interactive fields/menus/dialogs.
+      if (!el.closest(".shell > main")?.contains(libraryBox.current) || el.closest(".app-page, .page-layer, input, textarea, [contenteditable], [role=menu], [role=dialog]")) return;
       e.preventDefault();
       libraryMenu.current?.(e.clientX, e.clientY);
     };
@@ -909,6 +909,17 @@ export function LibraryPage({
   );
   const on = Object.entries(filters).filter(([key, value]) => value && applies(key)).length;
   const empty = hiddenNote ? hiddenNote : collection && !search && !filtering ? (collection.follows ? t`Nothing in this playlist.` : t`No apps in this playlist yet. Add some from each app's menu, or edit its filters.`) : t`Nothing here.`;
+  // Compute banners before the Sidebar branch so List layout can show banners above the sidebar too.
+  const bannerPool = all.filter((i) => !hidden.has(i.id) && catalog[i.id]);
+  const playedApps = bannerPool.filter((i) => installs[i.id]?.lastPlayed).sort((a, b) => installs[b.id].lastPlayed! - installs[a.id].lastPlayed!);
+  const updateWaiting = (i: LibraryItem) => !!installs[i.id] && hasUpdate(catalog[i.id], installs[i.id]);
+  const updatedApps = bannerPool
+    .filter((i) => installs[i.id] && (updateWaiting(i) || Date.now() - (catalog[i.id].lastReleaseAt ?? 0) < RECENT_UPDATE))
+    .sort((a, b) => Number(updateWaiting(b)) - Number(updateWaiting(a)) || (catalog[b.id].lastReleaseAt ?? 0) - (catalog[a.id].lastReleaseAt ?? 0));
+  const playedBanners: Banner[] = playedApps.map((i) => ({ entry: withOverrides(catalog[i.id], i.overrides), played: installs[i.id].lastPlayed }));
+  const updateBanners: Banner[] = updatedApps.map((i) => ({ entry: withOverrides(catalog[i.id], i.overrides) }));
+  const bannerList = view.bannerShows === "playing" ? playedBanners : view.bannerShows === "updates" ? updateBanners : alternate(playedBanners, updateBanners);
+  const banners = view.continuePlaying ? bannerList.slice(0, Number(view.bannerSlides)) : [];
   if (sidebar && page) {
     // Under headings by console, or by when they were played or added; else one list.
     const pinnedNow = new Set(settings.pinnedGroups ?? []);
@@ -938,6 +949,11 @@ export function LibraryPage({
     const installedOnly = filters.installed === "yes";
     return (
       <TickArea shown={listed.flatMap((e) => (inLibrary.has(e.id) ? [e.id] : []))} playlist={ownPlaylist}>
+      {banners.length > 0 && (
+        <div className="sidebar-banners px-[var(--gutter)] pt-3">
+          <BannerSlides banners={banners} onOpen={cardOpen} action={action} tall={view.tallBanner} wheelSlides={view.bannerScroll === "slides"} onMenu={(x, y) => bannerMenu.current?.(x, y)} />
+        </div>
+      )}
       <SidebarLayout
         side={
           <>
@@ -1187,19 +1203,6 @@ export function LibraryPage({
   const isPinned = (name: string) => pinnedNow.has(`${shelvesBy}:${name}`);
   const shelves = shelvesBy ? sections(items, shelvesBy, { names: consoleNames, makers, status: statusOf }) : [];
   if (shelvesBy && pinnedNow.size) shelves.sort((a, b) => Number(isPinned(b[0])) - Number(isPinned(a[0])));
-  // The app played last, whatever the tab, search or filters, so the page doesn't jump as they change; unless turned off.
-  // The banners: apps played last, apps updated lately or with an update, or both, taking turns; whatever the tab,
-  // search or filters, so the page doesn't jump as they change. None when turned off.
-  const bannerPool = all.filter((i) => !hidden.has(i.id) && catalog[i.id]);
-  const playedApps = bannerPool.filter((i) => installs[i.id]?.lastPlayed).sort((a, b) => installs[b.id].lastPlayed! - installs[a.id].lastPlayed!);
-  const updateWaiting = (i: LibraryItem) => !!installs[i.id] && hasUpdate(catalog[i.id], installs[i.id]);
-  const updatedApps = bannerPool
-    .filter((i) => installs[i.id] && (updateWaiting(i) || Date.now() - (catalog[i.id].lastReleaseAt ?? 0) < RECENT_UPDATE))
-    .sort((a, b) => Number(updateWaiting(b)) - Number(updateWaiting(a)) || (catalog[b.id].lastReleaseAt ?? 0) - (catalog[a.id].lastReleaseAt ?? 0));
-  const playedBanners: Banner[] = playedApps.map((i) => ({ entry: withOverrides(catalog[i.id], i.overrides), played: installs[i.id].lastPlayed }));
-  const updateBanners: Banner[] = updatedApps.map((i) => ({ entry: withOverrides(catalog[i.id], i.overrides) }));
-  const bannerList = view.bannerShows === "playing" ? playedBanners : view.bannerShows === "updates" ? updateBanners : alternate(playedBanners, updateBanners);
-  const banners = view.continuePlaying ? bannerList.slice(0, Number(view.bannerSlides)) : [];
   // By name or by game, and not in sections: the letters the apps file under, for the triggers and the index.
   const byLetter = !shelvesBy && (order === "name" || order === "game");
   const letterFor = (e: Entry) => letterOf(order === "game" ? (e.games[0]?.title ?? e.projectName) : e.projectName);
@@ -1664,12 +1667,12 @@ export function LibraryPage({
                     <Pin size={16} fill={isPinned(name) ? "currentColor" : "none"} aria-hidden="true" />
                   </button>
                 </h2>
-                {!isFolded && (view.groupRow && view.layout !== "sidebar" ? <GroupRow wheelCards={forLayout(settings, view.layout).rowWheelCards}>{grid(entries)}</GroupRow> : grid(entries))}
+                {!isFolded && (view.groupRow && view.layout !== "sidebar" ? <GroupRow wheelCards={forLayout(settings, view.layout).rowWheelCards} wheelOff={forLayout(settings, view.layout).rowWheelVertical}>{grid(entries)}</GroupRow> : grid(entries))}
               </section>
               );
             })
           : view.layout === "row"
-            ? <GroupRow bottom hoverScroll={view.arrowScroll} wheelCards={forLayout(settings, view.layout).rowWheelCards} more={rowShown < items.length ? () => setRowShown((n) => n + ROW_MORE) : undefined}>{grid(items, rowShown)}</GroupRow>
+            ? <GroupRow bottom hoverScroll={view.arrowScroll} wheelCards={forLayout(settings, view.layout).rowWheelCards} wheelOff={forLayout(settings, view.layout).rowWheelVertical} more={rowShown < items.length ? () => setRowShown((n) => n + ROW_MORE) : undefined}>{grid(items, rowShown)}</GroupRow>
             : byLetter && letters.length > 1
             ? (
                 <div className="letters-wrap grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3.5 min-[1150px]:grid-cols-[minmax(0,1fr)_0] min-[1150px]:gap-x-0">
@@ -3006,7 +3009,7 @@ export function Dialog({ label, className, onClose, over, children }: { label: s
       if (opener?.isConnected && (!now || now === document.body)) opener.focus({ preventScroll: true });
     };
   }, [over]);
-  return (
+  return createPortal(
     <div
       className={`overlay fixed inset-0 flex items-center justify-center bg-[var(--overlay)] p-6 pb-[calc(24px+max(var(--pad-hints,0px),var(--steam-keyboard,0px)))] ${over ? "over-menu z-[25]" : "z-10"}`}
       data-over-menu={over ? "" : undefined}
@@ -3020,7 +3023,8 @@ export function Dialog({ label, className, onClose, over, children }: { label: s
       >
         {children}
       </section>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

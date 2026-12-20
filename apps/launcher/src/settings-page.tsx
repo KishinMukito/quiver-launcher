@@ -5,7 +5,8 @@
  * with a way back to the list; Back from a section goes to the list first.
  */
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type Ref } from "react";
-import { AlertTriangle, ChevronDown, MonitorCog, Sun, Moon, Tv, MonitorOff, GalleryHorizontal, StepForward, ChevronsRight, FastForward, PackagePlus, Volume2, ListCollapse, Columns3, Plug, Mouse, PanelBottom, Maximize, Palette, Keyboard, ListRestart, RotateCcw, Save, ChevronsDownUp, ChevronsUpDown, AppWindow, ArchiveRestore, Compass, MonitorSmartphone, Music, SlidersHorizontal, ArrowLeft, ArrowRight, ChevronRight, Clock, Cloud, Disc3, Folder, FolderInput, FolderOpen, Gamepad2, HardDrive, Library, Monitor, RefreshCw, Search, Settings as SettingsIcon, X, Rows3 } from "lucide-react";
+import { createPortal } from "react-dom";
+import { AlertTriangle, ArrowDownToLine, ArrowRight, ChevronDown, CircleHelp, Clock, FolderInput, FolderPlus, GalleryHorizontalEnd, Gamepad, ListOrdered, MonitorCog, PanelTop, Pencil, Plus, Shuffle, Sparkles, Sun, Moon, ToggleLeft, ToggleRight, Trash2, Tv, MonitorOff, StepForward, ChevronsRight, FastForward, PackagePlus, Volume2, ListCollapse, Columns3, Plug, Mouse, PanelBottom, Maximize, Palette, Keyboard, ListRestart, RotateCcw, Save, ChevronsDownUp, ChevronsUpDown, AppWindow, ArchiveRestore, Compass, MonitorSmartphone, Music, SlidersHorizontal, ArrowLeft, ChevronRight, Cloud, Disc3, Folder, FolderOpen, Gamepad2, HardDrive, Library, Monitor, RefreshCw, Search, Settings as SettingsIcon, X, Rows3 } from "lucide-react";
 import { msg, plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { i18n, LANGUAGES, type Language } from "@quiverlauncher/i18n";
@@ -15,12 +16,13 @@ import { OPTION_HOVER } from "./select-picker";
 import { Maximize2, MousePointer2, MousePointerClick, ArrowUpFromLine, MoveHorizontal, Layers, ChevronsUp, ChevronsDown, Wind, Zap, Waves, AudioWaveform, RectangleVertical, VolumeX, Volume1 } from "lucide-react";
 import { FaSteam } from "react-icons/fa6";
 import type { MessageDescriptor } from "@lingui/core";
-import { appsFolderRows, appsFolders as listAppsFolders, consoleHome, folderClash, parentOf, placedApps, samePath, useLauncher, type AppsFolder as AppsFolderRow, type MissingFolderRow, type Settings, type StaysReason } from "./store";
+import { appsFolderRows, appsFolders as listAppsFolders, consoleHome, folderClash, parentOf, placedApps, samePath, useLauncher, type AppsFolder as AppsFolderRow, type MissingFolderRow, type MusicGroup, type MusicPlaylist, type Settings, type StaysReason } from "./store";
+import { useAccount } from "./account";
 import { WHEEL_SPEEDS, pageArea } from "./spatial";
 import { native, type AppsMoving, type MovingApp, type WebviewCacheStatus } from "./native";
 import { sizeLabel } from "./downloads";
-import { BUILT_IN_MUSIC, BUILT_IN_MUSIC_NAME, DEFAULT_MUSIC_VOLUME, musicProblem, watchMusicProblem } from "./music";
-import { BrowseCardOptions, PlatformChoice, ViewOptions } from "./library-view";
+import { BUILT_IN_MUSIC, BUILT_IN_MUSIC_NAME, DEFAULT_MUSIC_VOLUME, musicPlaying, musicProblem, musicQueue, playNow, watchMusicPlaying, watchMusicProblem } from "./music";
+import { BrowseCardOptions, PlatformChoice, useBannerScroll, ViewOptions } from "./library-view";
 import { DiscoverRowOptions } from "./discover-rows-ui";
 import { Snapshots } from "./recovery";
 import { FindOldLibrary } from "./old-library";
@@ -47,9 +49,10 @@ import { GameCopySettings } from "./own-copy-settings";
 import { foldersOn, shortcutsOn, useConsolePicks } from "./detail";
 import { filterSettings, highlightMatches } from "./settings-search";
 import { OptionText, SettingsDivider, SettingsGroup, SettingsHeading } from "./settings-heading";
-import { dropOwn, forLayout, hasOwn, ownAllowed, savePart, type OwnPart } from "./layout-settings";
-import type { Layout } from "./view";
-import { ArrowLeftRight, Globe, LayoutGrid, List } from "lucide-react";
+import { dropOwn, forLayout, hasOwn, keepsOwn, ownAllowed, savePart, toggleOwn, type OwnPart } from "./layout-settings";
+import { CustomDot } from "./look-dot";
+import { BANNER_SCROLLS, type Layout } from "./view";
+import { Globe, LayoutGrid, List } from "lucide-react";
 import { TopBarSettings } from "./top-bar-buttons";
 
 type Section = "general" | "look" | "apps" | "controllers" | "updates" | "advanced";
@@ -130,8 +133,8 @@ export function SettingsPage({
   onOpen: (entry: Entry) => void;
   /** "copies", "cloud": Apps, at its Game copies or App cloud saves. */
   start?: Section | "copies" | "cloud" | "app-updates";
-  /** A part of the section to show: "v3", bringing over a Quiver Launcher 3 library (the library's banner); "top-bar", General's Top Bar (the top bar's menu). */
-  anchor?: "v3" | "top-bar" | "rows";
+  /** A part of the section to show: "v3", bringing over a Quiver Launcher 3 library (the library's banner); "top-bar", General's Top Bar (the top bar's menu); "library-look" / "library-cards", Library look's quick links. */
+  anchor?: "v3" | "top-bar" | "rows" | "library-look" | "library-cards";
 }) {
   const sideBySide = useSideBySide();
   // Cloud saves are for computers, riding on save backups.
@@ -394,7 +397,16 @@ export function SettingsPage({
               aria-label={name}
             >
               {/* No heading repeating the section's name, picked in the list beside it: its first heading is its own (General, or its first part's). */}
-              <SectionBody section={section} v3={anchor === "v3"} topBar={anchor === "top-bar"} rows={anchor === "rows"} part={start === "copies" || start === "cloud" || start === "app-updates" ? start : undefined} onRunSetup={onRunSetup} onOpen={onOpen} />
+              <SectionBody
+                section={section}
+                v3={anchor === "v3"}
+                topBar={anchor === "top-bar"}
+                rows={anchor === "rows"}
+                look={anchor === "library-look" ? "library" : anchor === "library-cards" ? "cards" : undefined}
+                part={start === "copies" || start === "cloud" || start === "app-updates" ? start : undefined}
+                onRunSetup={onRunSetup}
+                onOpen={onOpen}
+              />
             </div>
           )
         )}
@@ -498,26 +510,59 @@ function usePartEdit(part: OwnPart): PartEdit {
   return { part, editing, pick, s, set: (next) => setSettings(savePart(settings, next, part, editing)), differs: (of) => own && JSON.stringify(of(s) ?? null) !== JSON.stringify(of(settings) ?? null) };
 }
 
-/** After a setting's name: a dot while it's the layout's own, not the global one. */
-function CustomDot({ on }: { on: boolean }) {
-  if (!on) return null;
-  const says = t({ message: "Custom for this layout", comment: "Settings: a dot after a setting's name, while the library layout picked beside the part's title has its own value for it" });
-  return <span className="custom-dot ml-1.5 inline-block h-1.5 w-1.5 flex-none rounded-full bg-accent align-middle" role="img" aria-label={says} data-tip={says} />;
+/** Apps folder's Easy setup: what it is, and its choices for every game; each game's own are in its page's Setup. */
+function EasySetupPart() {
+  const { config, settings, setSettings } = useLauncher();
+  if (!foldersOn(config.os)) return null;
+  return (
+    <SubSection
+      icon={<Sparkles size={17} aria-hidden="true" />}
+      title={t({ message: "Easy setup", comment: "Heading in Settings → Apps: automatic game file setup preferences" })}
+      summary={t({ message: "Your game files, set up for you", comment: "Settings: short description under the Easy setup heading" })}
+      details={t({ message: "When an app needs files from your own copy of a game, Easy setup can extract and place them automatically from your game copies folders.", comment: "Settings: description under the Easy setup heading, while it's open" })}
+    >
+      <label className={settingsToggleClass(!settings.ezPillsHidden, { disabled: Boolean(settings.ezSetupNever) })}>
+        <input
+          className={SETTINGS_SWITCH_CLASS}
+          type="checkbox"
+          checked={!settings.ezPillsHidden}
+          disabled={Boolean(settings.ezSetupNever)}
+          onChange={(e) => setSettings((s) => ({ ...s, ezPillsHidden: e.target.checked ? undefined : true }))}
+        />
+        <OptionText
+          name={<Trans comment="Setting: show Easy setup status pills beside the Play button">Show beside the Play button</Trans>}
+          description={<Trans comment="Under the Show beside the Play button setting">Show quick setup status badges next to Play on an app&apos;s page.</Trans>}
+        />
+      </label>
+      <label className={settingsToggleClass(Boolean(settings.ezSetupNever))}>
+        <input
+          className={SETTINGS_SWITCH_CLASS}
+          type="checkbox"
+          checked={Boolean(settings.ezSetupNever)}
+          onChange={(e) => setSettings((s) => ({ ...s, ezSetupNever: e.target.checked || undefined }))}
+        />
+        <OptionText
+          name={<Trans comment="Setting: never prompt with Easy setup when playing">Never offer Easy setup</Trans>}
+          description={<Trans comment="Under the Never offer Easy setup setting">Skip automatic Easy setup prompts when launching games. You can still run it from Manage → Setup.</Trans>}
+        />
+      </label>
+    </SubSection>
+  );
 }
 
 /** A part's settings, each by its name and what it reads, to say which differ (LayoutPick's restoring). */
 function partSettings(part: OwnPart): [string, (s: Settings) => unknown][] {
   if (part === "music")
     return [
-      [t({ message: "Music file", comment: "Setting: the music file played behind Quiver" }), (s) => s.music ?? null],
-      [t({ message: "Play background music", comment: "Setting: whether the chosen background music file is active" }), (s) => !s.musicOff],
+      [t({ message: "Music list", comment: "Setting: the background music playlist" }), (s) => s.musicPlaylist ?? s.music ?? null],
+      [t({ message: "Play background music", comment: "Setting: whether background music is active" }), (s) => !s.musicOff],
       [t({ message: "Volume", comment: "Background music's volume" }), (s) => s.musicVolume ?? DEFAULT_MUSIC_VOLUME],
       [t({ message: "Keep playing when not in focus", comment: "Setting: background music stays on when another window is focused" }), (s) => Boolean(s.musicUnfocused)],
     ];
   if (part === "rows")
     return [
-      [t({ message: "When mouse hovers on row, scrolling", comment: "Setting in Settings → Controllers → Mouse and scrolling: what the mouse wheel does over a row of cards in the library (Simple's, or Grid's rows)" }), (s) => Boolean(s.rowWheelCards)],
-      [t({ message: "Enlarge on hover", comment: "Setting in Settings → Navigation → Mouse horizontal scrolling: with Card by card, the card under the mouse gets picked and bigger" }), (s) => !s.rowHoverOff],
+      [t({ message: "On Row Scroll", comment: "Setting in Settings → Navigation → Mouse hover: what the mouse wheel does over a row of cards in the library" }), (s) => (s.rowWheelVertical ? "vertical" : Boolean(s.rowWheelCards))],
+      [t({ message: "On Card", comment: "Setting in Settings → Navigation → Mouse hover: what hovering over a card in a row does" }), (s) => !s.rowHoverOff],
     ];
   const groups: Record<SoundGroup, string> = {
     cards: t({ message: "Cards", comment: "Settings → Sounds: the group of the cards' sounds" }),
@@ -533,11 +578,15 @@ function partSettings(part: OwnPart): [string, (s: Settings) => unknown][] {
     rowSlide: t({ message: "Row slides", comment: "Settings → Sounds, Advanced: the sound as a row of cards slides along" }),
     pageChange: t({ message: "Page changes", comment: "Settings → Sounds, Advanced: the sound as the launcher changes page" }),
     tabSlider: t({ message: "Tab slider changes", comment: "Settings → Sounds, Advanced: the sound as a tab slider (a choice of buttons side by side) changes" }),
+    toggleOn: t({ message: "Switch turned on", comment: "Settings → Sounds, Advanced: the sound as a switch is turned on" }),
+    toggleOff: t({ message: "Switch turned off", comment: "Settings → Sounds, Advanced: the sound as a switch is turned off" }),
     focusMove: t({ message: "Controller or keys move", comment: "Settings → Sounds, Advanced: the sound as a controller or the keys move the selection" }),
     settingsNav: t({ message: "Settings pages and parts", comment: "Settings → Sounds, Advanced: the sound as a Settings page is picked or a part opens or folds" }),
+    globalCustom: t({ message: "Global or custom settings", comment: "Settings → Sounds, Advanced: the sound as a layout's settings are switched between Global and Custom" }),
   };
   const own = Object.fromEntries(SLOTS) as Record<SoundSlot, SoundName>;
   return [
+    [t({ message: "Interface sounds", comment: "Settings → Sounds: master switch for interface sounds" }), (s) => !s.uiSoundsOff],
     ...SOUND_GROUPS.map(([g]) => [groups[g], (s: Settings) => groupMode(s, g)] as [string, (s: Settings) => unknown]),
     ...SLOTS.map(([slot]) => [slots[slot], (s: Settings) => [s.uiSoundSlots?.[slot]?.level ?? "on", s.uiSoundSlots?.[slot]?.sound ?? own[slot]]] as [string, (s: Settings) => unknown]),
   ];
@@ -548,8 +597,8 @@ const changedIn = (part: OwnPart, a: Settings, b: Settings) => partSettings(part
 
 /**
  * Beside a part's title, past its line: Global, then List, Grid and Simple, the one being edited lit. A layout with none
- * of its own is softer. A right-click on a layout with its own puts it back to the global ones; on Global, the global
- * ones back to their defaults. More than 2 settings changed by it: asked first, with those listed.
+ * of its own is softer. A click on the active layout toggles its custom override on/off while preserving saved values;
+ * a right-click on a layout with its own deletes its custom settings back to global.
  */
 function LayoutPick({ edit, only }: { edit: PartEdit; only?: Layout[] }) {
   const { settings, setSettings } = useLauncher();
@@ -559,10 +608,17 @@ function LayoutPick({ edit, only }: { edit: PartEdit; only?: Layout[] }) {
     grid: t({ message: "Grid", comment: "Settings: a part's settings for the library's Grid layout" }),
     row: t({ message: "Simple", comment: "Settings: a part's settings for the library's Simple layout" }),
   };
-  const icons: Record<Layout, ReactNode> = { sidebar: <List size={14} aria-hidden="true" />, grid: <LayoutGrid size={14} aria-hidden="true" />, row: <GalleryHorizontal size={14} aria-hidden="true" /> };
-  const global = t({ message: "Show global settings: applies to all layouts", comment: "Settings: the tooltip of the globe beside a part's title: these settings are used by every library layout without its own" });
+  const icons: Record<Layout, ReactNode> = {
+    sidebar: <List size={14} aria-hidden="true" />,
+    grid: <LayoutGrid size={14} aria-hidden="true" />,
+    row: <Gamepad size={14} aria-hidden="true" />,
+  };
+  const every = ["sidebar", "grid", "row"] as Layout[];
+  const allowedHere = every.filter((l) => (only ?? every).includes(l) && ownAllowed(l, edit.part));
+  const usedBy = allowedHere.filter((l) => !hasOwn(settings, l, edit.part));
+  const global = t({ message: "Global settings apply to:", comment: "Settings: the tooltip of the globe beside a part's title, over the layouts it's for" });
+  const globalLabel = t({ message: "Show global settings: applies to all layouts", comment: "Accessible label of the globe beside a part's title" });
   const rightClick = t({ message: "Right-click", comment: "In a tooltip, beside a mouse: right-clicking the button…" });
-  // The global ones as they'd be with their defaults.
   const defaults = savePart(settings, {} as Settings, edit.part, "global");
   const fromDefaults = changedIn(edit.part, settings, defaults);
   const restore = (title: string, changed: string[], apply: () => void) => (changed.length > 2 ? setAsking({ title, changed, apply }) : apply());
@@ -576,11 +632,16 @@ function LayoutPick({ edit, only }: { edit: PartEdit; only?: Layout[] }) {
         type="button"
         className="relative grid h-6 w-7 min-h-0 min-w-0 cursor-pointer place-items-center rounded-md border-0 bg-transparent p-0 text-muted transition-colors hover:bg-fg/8 hover:text-fg aria-pressed:bg-accent/12 aria-pressed:text-accent"
         aria-pressed={edit.editing === "global"}
-        aria-label={global}
+        aria-label={globalLabel}
         data-tip={global}
+        data-tip-layouts={usedBy.join(",")}
+        data-tip-layouts-off={every.filter((l) => !allowedHere.includes(l)).join(",")}
         data-tip-key={fromDefaults.length ? rightClick : undefined}
         data-tip-hint={fromDefaults.length ? t({ message: "Restore to defaults", comment: "In the tooltip of the globe beside a Settings part's title, after Right-click: the global settings back to how Quiver comes" }) : undefined}
-        onClick={() => edit.pick("global")}
+        onClick={() => {
+          if (edit.editing !== "global") sound("globalCustom");
+          edit.pick("global");
+        }}
         onContextMenu={(e) => {
           e.preventDefault();
           if (fromDefaults.length) restore(t({ message: "Restore the global settings to their defaults?", comment: "Settings: asked before a right-click on the globe beside a part's title puts its global settings back to how Quiver comes" }), fromDefaults, () => setSettings(defaults));
@@ -588,11 +649,11 @@ function LayoutPick({ edit, only }: { edit: PartEdit; only?: Layout[] }) {
       >
         <Globe size={14} aria-hidden="true" />
       </button>
-      {(only ?? (["sidebar", "grid", "row"] as Layout[])).map((l) => {
+      {(only ?? every).map((l) => {
         const own = hasOwn(settings, l, edit.part);
-        // Not for this part yet (Interface sounds: only Simple): shown, softer, not clickable, its tooltip saying so.
+        const keeps = keepsOwn(settings, l, edit.part);
         if (!ownAllowed(l, edit.part)) {
-          const soon = t({ message: `Show ${names[l]} layout: same as Global. Not available yet`, comment: "Settings: a layout in the picker beside a part's title that can't have its own settings yet" });
+          const soon = t({ message: "Section doesn't apply to", comment: "Tooltip on a layout greyed out beside a Settings section's title" });
           return (
             <button
               key={l}
@@ -601,8 +662,10 @@ function LayoutPick({ edit, only }: { edit: PartEdit; only?: Layout[] }) {
               aria-pressed={false}
               aria-disabled="true"
               data-soon
-              aria-label={soon}
+              aria-label={`${soon} ${names[l]}`}
               data-tip={soon}
+              data-tip-inline={`plain-${l}`}
+              data-tip-after={names[l]}
               onContextMenu={(e) => e.preventDefault()}
             >
               {icons[l]}
@@ -610,8 +673,13 @@ function LayoutPick({ edit, only }: { edit: PartEdit; only?: Layout[] }) {
           );
         }
         const says = own
-          ? t({ message: `Show ${names[l]} layout: custom settings applied`, comment: "Settings: a layout in the picker beside a part's title, with settings of its own" })
-          : t({ message: `Show ${names[l]} layout: same as Global`, comment: "Settings: a layout in the picker beside a part's title, with none of its own: it uses the global ones" });
+          ? t({ message: `${names[l]} layout: custom settings applied`, comment: "Settings: a layout in the picker beside a part's title, with settings of its own" })
+          : t({ message: `${names[l]} layout: same as Global`, comment: "Settings: a layout in the picker beside a part's title, with none of its own: it uses the global ones" });
+        const stateTip = own
+          ? edit.editing === l
+            ? t({ message: "Editing custom settings for", comment: "Tooltip on active layout with custom settings" })
+            : t({ message: "Custom settings active for", comment: "Tooltip on inactive layout with custom settings" })
+          : t({ message: "Use custom settings for", comment: "Tooltip on layout without active custom settings" });
         return (
           <button
             key={l}
@@ -620,17 +688,32 @@ function LayoutPick({ edit, only }: { edit: PartEdit; only?: Layout[] }) {
             aria-pressed={edit.editing === l}
             data-own={own || undefined}
             aria-label={says}
-            data-tip={says}
-            data-tip-key={own ? rightClick : undefined}
-            data-tip-hint={own ? t({ message: "Restore to Global", comment: "In the tooltip of a library layout beside a Settings part's title, after Right-click: its own settings let go, the global ones used again" }) : undefined}
-            onClick={() => edit.pick(l)}
-            // A right-click: its own let go, the global ones used again.
+            data-tip={stateTip}
+            data-tip-inline={`plain-${l}`}
+            data-tip-after={names[l]}
+            data-tip-custom=""
+            data-tip-mouse="left"
+            data-tip-key={t({ message: "Left click", comment: "In a tooltip, beside a mouse with its left button filled in" })}
+            data-tip-hint={t({ message: "Activate / deactivate saved custom settings", comment: "In the tooltip of a library layout in Settings, after Left click" })}
+            data-tip-key2={keeps ? rightClick : undefined}
+            data-tip-hint2={keeps ? t({ message: "Remove custom settings", comment: "In the tooltip of a library layout beside a Settings part's title, after Right-click" }) : undefined}
+            data-tip-danger2={keeps ? "" : undefined}
+            onClick={() => {
+              sound("globalCustom");
+              if (edit.editing !== l) {
+                edit.pick(l);
+                if (!own) setSettings(toggleOwn(settings, l, edit.part));
+              } else {
+                setSettings(toggleOwn(settings, l, edit.part));
+              }
+            }}
             onContextMenu={(e) => {
               e.preventDefault();
-              if (own)
-                restore(t({ message: `Restore the ${names[l]} layout to the global settings?`, comment: "Settings: asked before a right-click on a library layout beside a part's title lets go of its own settings" }), changedIn(edit.part, forLayout(settings, l), settings), () =>
-                  setSettings(dropOwn(settings, l, edit.part)),
-                );
+              if (keeps)
+                restore(t({ message: `Remove the ${names[l]} layout's custom settings?`, comment: "Settings: asked before a right-click on a library layout deletes its own settings" }), changedIn(edit.part, forLayout(settings, l), settings), () => {
+                  setSettings(dropOwn(settings, l, edit.part));
+                  edit.pick("global");
+                });
             }}
           >
             {icons[l]}
@@ -665,8 +748,9 @@ function LayoutPick({ edit, only }: { edit: PartEdit; only?: Layout[] }) {
 function ScrollSettings({ rows }: { rows?: boolean }) {
   const { settings, setSettings } = useLauncher();
   const rowsEdit = usePartEdit("rows");
+  const bannerScroll = useBannerScroll(rowsEdit.editing === "global" ? undefined : rowsEdit.editing);
   const rs = rowsEdit.s;
-  // Opened from a card's menu (Scroll behavior): its part open, Mouse and rows in sight.
+  // Opened from a card's menu (Scroll behavior): its part open, Mouse hover in sight.
   const rowsAt = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     if (!rows) return;
@@ -707,47 +791,122 @@ function ScrollSettings({ rows }: { rows?: boolean }) {
         <Trans comment="Setting: the mouse wheel and a controller's steps ease the page there, rather than jumping">Smooth scrolling</Trans>
       </label>
       <span ref={rowsAt} hidden />
-      <SettingsGroup icon={<MoveHorizontal size={16} aria-hidden="true" />} title={<Trans comment="Settings → Controllers → Controls: the group of how the mouse and its wheel move along the library's rows">Mouse horizontal scrolling</Trans>} extra={<LayoutPick edit={rowsEdit} only={["grid", "row"]} />} />
-      <div className={HOME_CHOICE_CLASS}>
+      <SettingsGroup icon={<MousePointer2 size={16} aria-hidden="true" />} title={<Trans comment="Settings → Navigation → Mouse: how the mouse and its wheel move along banners and card rows">Mouse hover</Trans>} extra={<LayoutPick edit={rowsEdit} only={["grid", "row"]} />} />
+      <div className={`${HOME_CHOICE_CLASS} mouse-hover`}>
         <div className={HOME_CHOICE_ROW_CLASS}>
-          <span className={HOME_CHOICE_LABEL_CLASS}>
-            <Trans comment="Setting in Settings → Controllers → Mouse and scrolling: what the mouse wheel does over a row of cards in the library (Simple's, or Grid's rows)">When mouse hovers on row, scrolling</Trans>
-            <CustomDot on={rowsEdit.differs((x) => Boolean(x.rowWheelCards))} />
+          <span className={`${HOME_CHOICE_LABEL_CLASS} inline-flex items-center gap-1.5`}>
+            <PanelTop size={15} aria-hidden="true" className="text-muted" />
+            <Trans comment="Setting in Settings → Navigation → Mouse hover: what the mouse wheel does over banners">On Banner Scroll</Trans>
           </span>
-          <div className={HOME_SEGMENTED_CLASS} role="group" aria-label={t({ message: "When mouse hovers on row, scrolling", comment: "Setting in Settings → Controllers → Mouse and scrolling: what the mouse wheel does over a row of cards in the library (Simple's, or Grid's rows)" })}>
-            <button type="button" className={HOME_SEG_BTN_CLASS} aria-pressed={!rs.rowWheelCards} onClick={() => rowsEdit.set({ ...rs, rowWheelCards: undefined })}>
-              <ArrowLeftRight size={15} aria-hidden="true" />
+          <div className={HOME_SEGMENTED_CLASS} role="group" aria-label={t({ message: "On Banner Scroll", comment: "Setting in Settings → Navigation → Mouse hover: what the mouse wheel does over banners" })}>
+            {BANNER_SCROLLS.map(([v, label]) => (
+              <button key={v} type="button" className={HOME_SEG_BTN_CLASS} aria-pressed={bannerScroll.value === v} onClick={() => bannerScroll.set(v)}>
+                {v === "page" ? <ArrowDownToLine size={15} aria-hidden="true" /> : <PanelTop size={15} aria-hidden="true" />}
+                {i18n._(label)}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className={HOME_CHOICE_ROW_CLASS}>
+          <span className={`${HOME_CHOICE_LABEL_CLASS} inline-flex items-center gap-1.5`}>
+            <GalleryHorizontalEnd size={15} aria-hidden="true" className="text-muted" />
+            <Trans comment="Setting in Settings → Navigation → Mouse hover: what the mouse wheel does over a row of cards in the library">On Row Scroll</Trans>
+            <CustomDot on={rowsEdit.differs((x) => (x.rowWheelVertical ? "vertical" : Boolean(x.rowWheelCards)))} />
+          </span>
+          <div className={HOME_SEGMENTED_CLASS} role="group" aria-label={t({ message: "On Row Scroll", comment: "Setting in Settings → Navigation → Mouse hover: what the mouse wheel does over a row of cards in the library" })}>
+            <button
+              type="button"
+              className={HOME_SEG_BTN_CLASS}
+              data-tip={t({ message: "The mouse wheel scrolls the page up and down, as it does anywhere else.", comment: "Tooltip on On Row Scroll's Ignore" })}
+              aria-pressed={Boolean(rs.rowWheelVertical)}
+              onClick={() => rowsEdit.set({ ...rs, rowWheelCards: undefined, rowWheelVertical: true })}
+            >
+              <ArrowDownToLine size={15} aria-hidden="true" />
+              {t({ message: "Ignore", comment: "Scrolling on a row setting: the wheel scrolls the page up and down" })}
+            </button>
+            <button
+              type="button"
+              className={HOME_SEG_BTN_CLASS}
+              data-tip={t({ message: "The mouse wheel slides the whole row along, a few cards at a time.", comment: "Tooltip on On Row Scroll's Entire row" })}
+              aria-pressed={!rs.rowWheelCards && !rs.rowWheelVertical}
+              onClick={() => rowsEdit.set({ ...rs, rowWheelCards: undefined, rowWheelVertical: undefined })}
+            >
+              <MoveHorizontal size={15} aria-hidden="true" />
               {t({ message: "Entire row", comment: "Scrolling on a row setting: each turn of the wheel slides the entire row along 3 or 4 cards" })}
             </button>
-            <button type="button" className={HOME_SEG_BTN_CLASS} aria-pressed={Boolean(rs.rowWheelCards)} onClick={() => rowsEdit.set({ ...rs, rowWheelCards: true })}>
-              <StepForward size={15} aria-hidden="true" />
+            <button
+              type="button"
+              className={HOME_SEG_BTN_CLASS}
+              data-tip={t({ message: "Each notch of the mouse wheel moves to the next card in the row.", comment: "Tooltip on On Row Scroll's Card by card" })}
+              aria-pressed={Boolean(rs.rowWheelCards) && !rs.rowWheelVertical}
+              onClick={() => rowsEdit.set({ ...rs, rowWheelCards: true, rowWheelVertical: undefined })}
+            >
+              <Gamepad size={15} aria-hidden="true" />
               {t({ message: "Card by card", comment: "Scrolling on a row setting: each notch of the wheel picks the next card along" })}
             </button>
           </div>
         </div>
+        <div className={`${HOME_CHOICE_ROW_CLASS}${rs.rowWheelVertical ? " opacity-45" : ""}`}>
+          <span className={`${HOME_CHOICE_LABEL_CLASS} inline-flex items-center gap-1.5`}>
+            <MousePointer2 size={15} aria-hidden="true" className="text-muted" />
+            <Trans comment="Setting in Settings → Navigation → Mouse hover: what hovering over a card in a row does">On Card</Trans>
+            <CustomDot on={rowsEdit.differs((x) => !x.rowHoverOff)} />
+          </span>
+          <div className={HOME_SEGMENTED_CLASS} role="group" aria-label={t({ message: "On Card", comment: "Setting in Settings → Navigation → Mouse hover: what hovering over a card in a row does" })}>
+            <button
+              type="button"
+              className={HOME_SEG_BTN_CLASS}
+              disabled={Boolean(rs.rowWheelVertical)}
+              data-tip={t({ message: "Hovering only lifts the card a little. Click a card to select it.", comment: "Tooltip on On Card's Nothing" })}
+              aria-pressed={Boolean(rs.rowHoverOff)}
+              onClick={() => rowsEdit.set({ ...rs, rowHoverOff: true })}
+            >
+              <ArrowUpFromLine size={15} aria-hidden="true" />
+              {t({ message: "Nothing", comment: "On Card setting: hovering a card only lifts it a little" })}
+            </button>
+            <button
+              type="button"
+              className={HOME_SEG_BTN_CLASS}
+              disabled={Boolean(rs.rowWheelVertical)}
+              data-tip={t({ message: "Hovering over a card selects it and makes it bigger.", comment: "Tooltip on On Card's Activate" })}
+              aria-pressed={!rs.rowHoverOff}
+              onClick={() => rowsEdit.set({ ...rs, rowHoverOff: undefined })}
+            >
+              <Maximize2 size={15} aria-hidden="true" />
+              {t({ message: "Activate", comment: "On Card setting: hovering a card selects it and makes it bigger" })}
+            </button>
+          </div>
+        </div>
       </div>
-      {/* Only with Card by card, the wheel then the one way to pick a game. */}
-      <label className={settingsToggleClass(!rs.rowHoverOff, { disabled: !rs.rowWheelCards, dependent: true })}>
-        {/* Saved the other way round (rowHoverOff): on, the mouse no longer picks the card. */}
-        <input className={SETTINGS_SWITCH_CLASS} type="checkbox" checked={!rs.rowHoverOff} disabled={!rs.rowWheelCards} onChange={(e) => rowsEdit.set({ ...rs, rowHoverOff: e.target.checked ? undefined : true })} />
-        <OptionText
-          name={
-            <>
-              <Trans comment="Setting in Settings → Navigation → Mouse horizontal scrolling: with Card by card, the card under the mouse gets picked and bigger">Enlarge on hover</Trans>
-              <CustomDot on={rowsEdit.differs((x) => !x.rowHoverOff)} />
-            </>
-          }
-          description={<Trans comment="Under the Enlarge on hover setting">Hovering over a card selects it and makes it bigger.</Trans>}
-        />
-      </label>
     </>
   );
 }
 
-function SubSection({ icon, title, summary, details, children, ref, startFolded }: { icon: ReactNode; title: string; summary: string; details: string; children: ReactNode; ref?: Ref<HTMLElement>; startFolded?: boolean }) {
+function SubSection({ icon, title, summary, details, children, ref, startFolded, shown }: { icon: ReactNode; title: string; summary: string; details: string; children: ReactNode; ref?: Ref<HTMLElement>; startFolded?: boolean; shown?: boolean }) {
+  const own = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!shown) return;
+    const frame = requestAnimationFrame(() => {
+      const el = own.current;
+      if (!el) return;
+      const h = el.querySelector<HTMLElement>(":scope > h3");
+      const name = (h?.querySelector(".heading-title") ?? h)?.textContent ?? "";
+      const side = [...document.querySelectorAll<HTMLElement>(".settings-side-item")].find((b) => b.dataset.key?.endsWith(`/${name}`));
+      if (side) {
+        if (!el.hasAttribute("data-side-open")) side.click();
+      } else if (el.dataset.folded === "true") h?.click();
+      (side ?? el).scrollIntoView({ block: "start" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [shown]);
+  const refs = (el: HTMLElement | null) => {
+    own.current = el;
+    if (typeof ref === "function") ref(el);
+    else if (ref) (ref as { current: HTMLElement | null }).current = el;
+  };
   return (
     <section
-      ref={ref}
+      ref={refs}
       className={SETTINGS_SECTION_CLASS}
       aria-label={title}
       data-start-folded={startFolded ? "" : undefined}
@@ -1076,14 +1235,14 @@ function useFolding(page: { current: HTMLElement | null }) {
 }
 
 /** What a section has. */
-function SectionBody({ section, v3, topBar, rows, part, onRunSetup, onOpen }: { section: Section; v3?: boolean; topBar?: boolean; rows?: boolean; part?: "copies" | "cloud" | "app-updates"; onRunSetup: () => void; onOpen: (entry: Entry) => void }) {
+function SectionBody({ section, v3, topBar, rows, look, part, onRunSetup, onOpen }: { section: Section; v3?: boolean; topBar?: boolean; rows?: boolean; look?: "library" | "cards"; part?: "copies" | "cloud" | "app-updates"; onRunSetup: () => void; onOpen: (entry: Entry) => void }) {
   switch (section) {
     case "general":
       // Its own headings: Interface, Behavior, then Top Bar.
       return <GeneralSettings onRunSetup={onRunSetup} />;
     case "look":
       // Interface, Top Bar, then the library's look and the cards' looks.
-      return <LookSettings topBar={topBar} />;
+      return <LookSettings topBar={topBar} look={look} />;
     case "apps":
       return (
         <>
@@ -1101,6 +1260,7 @@ function SectionBody({ section, v3, topBar, rows, part, onRunSetup, onOpen }: { 
           <OwnLauncherSetting />
           <WindowsRunnerSetting />
           <GameCopiesPart shown={part === "copies"} />
+          <EasySetupPart />
           <CloudSavesPart shown={part === "cloud"} />
           {/* The download cache. */}
           <CacheSettingsSection onOpen={onOpen} />
@@ -1374,14 +1534,15 @@ function GeneralSettings({ onRunSetup: _onRunSetup }: { onRunSetup: () => void }
  * what they've answered (the setup, notices, usage data, cloud saves turned off: a reset never starts sending saves).
  */
 const PREFERENCES: (keyof Settings)[] = [
-  "windowsRunner", "projectDetailsClosed", "tvMode", "fullscreen", "systemTitleBar", "closeToTray", "discordPresenceOff",
-  "topBarOrder", "topBarHidden", "topBarHome", "topBarColor", "topBarNames", "topBarLayoutTabs", "topBarPageNames", "scale", "scrollSpeed", "smoothScrollOff", "rowWheelCards", "rowHoverOff",
-  "settingsStartFolded", "settingsRememberFolds", "settingsFolds", "settingsThreeColumnsOff", "music", "musicVolume", "musicOff", "musicUnfocused", "quietOthersMusic", "quietOthersSounds", "selectionSoundOff", "uiSounds", "uiSoundGroups", "uiSoundSlots", "layoutOwn", "libraryBackground",
-  "libraryBackgroundOpacity", "libraryBackgroundLevel", "libraryBackgroundEffect", "theme", "language", "portableByDefault", "runSetupPrograms", "openOwnLauncher", "downloadsAtOnce",
-  "askWhereToInstall", "groupByConsole", "systemFolderNames", "updatesBannerOff", "keys", "pad", "padOff", "padHintsOff",
+  "windowsRunner", "projectDetailsClosed", "tvMode", "fullscreen", "systemTitleBar", "windowButtonsFullscreenOff", "closeToTray", "discordPresenceOff",
+  "topBarOrder", "topBarHidden", "topBarHome", "topBarColor", "topBarNames", "topBarLayoutTabs", "topBarPageNames", "scale", "scrollSpeed", "smoothScrollOff", "rowWheelCards", "rowWheelVertical", "rowHoverOff",
+  "settingsStartFolded", "settingsRememberFolds", "settingsFolds", "settingsThreeColumnsOff", "soundMuted", "music", "musicPlaylist", "musicVolume", "musicOff", "musicUnfocused", "quietOthersMusic", "quietOthersSounds", "quietOthersResume", "selectionSoundOff", "uiSounds", "uiSoundsOff", "uiSoundGroups", "uiSoundSlots", "layoutOwn", "layoutOwnOff", "layoutOwnSet", "lookChanged", "lookOwn", "libraryBackground",
+  "libraryBackgroundOpacity", "libraryBackgroundLevel", "libraryBackgroundEffect", "libraryBackgroundDarken", "libraryBackgroundBlur", "theme", "language", "portableByDefault", "runSetupPrograms", "openOwnLauncher", "downloadsAtOnce",
+  "askWhereToInstall", "groupByConsole", "systemFolderNames", "updatesBannerOff", "keys", "pad", "padOff", "padHintsOff", "padHintIconsOff", "padPrompts",
   "closeComboOff", "closeCombo", "byConsole", "groupBy", "browseShowsLibrary", "browseCards", "librarySort", "libraryTab",
   "libraryFilters", "platforms", "library", "sidebarWidth", "appUpdates", "autoUpdates", "prereleases",
   "previewUpdates", "preferredInstallFormat", "preferFlatpak", "webviewCacheMb", "hardwareAcceleration",
+  "ezSetupNever", "ezPillsHidden", "pioneerApps", "pioneerOffApps",
 ];
 
 const WEBVIEW_CACHE_MIN_MB = 25;
@@ -1724,7 +1885,7 @@ export function LanguageSetting() {
 
 /** How the library looks, as in its View menu, and Browse's cards; which platforms' apps it shows, the player's tags, importing a Quiver Launcher 3 one, and restoring a backup. */
 /** Settings → UI: how Quiver looks. Its interface, its top bar, the library's look and the cards' looks. */
-function LookSettings({ topBar }: { topBar?: boolean }) {
+function LookSettings({ topBar, look }: { topBar?: boolean; look?: "library" | "cards" }) {
   const { settings, setSettings, config } = useLauncher();
   return (
     <>
@@ -1770,6 +1931,7 @@ function LookSettings({ topBar }: { topBar?: boolean }) {
         summary={t({ message: "Customise your library's banners, search bar and playlists", comment: "Settings: short description under the Library look heading" })}
         details={t({ message: "The same options as the library's View menu: the banners, the search bar, where the playlists go and a background picture, with a preview.", comment: "Settings: description under the Library look heading, while it's open" })}
         startFolded
+        shown={look === "library"}
       >
         <ViewOptions inSettings part="library" />
       </SubSection>
@@ -1777,6 +1939,7 @@ function LookSettings({ topBar }: { topBar?: boolean }) {
         summary={t({ message: "Customise your library's cards", comment: "Settings: short description under the Library cards look heading" })}
         details={t({ message: "The same options as the library's View menu: the card layout, names, details and options, and the library's sections, with a preview.", comment: "Settings: description under the Library cards look heading, while it's open" })}
         startFolded
+        shown={look === "cards"}
       >
         <ViewOptions groups inSettings part="cards" />
       </SubSection>
@@ -1805,7 +1968,7 @@ function LibrarySettings() {
       details={t({ message: "Which systems' apps your library lists, your own and the catalog's tags, and which rows Discover shows.", comment: "Settings: description under the Library + Discover heading, while it's open" })}
     >
       <SettingsGroup icon={<MonitorSmartphone size={16} aria-hidden="true" />} title={<Trans>Platforms</Trans>} />
-      <PlatformChoice />
+      <PlatformChoice inSettings />
       <TagSettings />
       {/* The same list as Discover's View menu: untick a row to hide it, and move rows up or down. */}
       <section aria-label={t({ message: "Discover rows", comment: "Settings section: which rows Discover shows, and in what order" })}>
@@ -1821,7 +1984,7 @@ function LibrarySettings() {
  * The small sounds Quiver makes as you use it (ui-sound.ts): Off, On, or Advanced, where each is Off, Low or On, and
  * which sound it makes is picked.
  */
-function InterfaceSounds({ edit }: { edit: PartEdit }) {
+function InterfaceSounds({ edit, off }: { edit: PartEdit; off?: boolean }) {
   const settings = edit.s;
   const setSettings = edit.set;
   const slots = settings.uiSoundSlots ?? {};
@@ -1835,12 +1998,15 @@ function InterfaceSounds({ edit }: { edit: PartEdit }) {
     rowSlide: [t({ message: "Row slides", comment: "Settings → Sounds, Advanced: the sound as a row of cards slides along" }), <MoveHorizontal size={15} aria-hidden="true" />],
     pageChange: [t({ message: "Page changes", comment: "Settings → Sounds, Advanced: the sound as the launcher changes page" }), <Layers size={15} aria-hidden="true" />],
     tabSlider: [t({ message: "Tab slider changes", comment: "Settings → Sounds, Advanced: the sound as a tab slider (a choice of buttons side by side) changes" }), <SlidersHorizontal size={15} aria-hidden="true" />],
+    toggleOn: [t({ message: "Switch turned on", comment: "Settings → Sounds, Advanced: the sound as a switch is turned on" }), <ToggleRight size={15} aria-hidden="true" />],
+    toggleOff: [t({ message: "Switch turned off", comment: "Settings → Sounds, Advanced: the sound as a switch is turned off" }), <ToggleLeft size={15} aria-hidden="true" />],
     focusMove: [t({ message: "Controller or keys move", comment: "Settings → Sounds, Advanced: the sound as a controller or the keys move the selection" }), <Gamepad2 size={15} aria-hidden="true" />],
     settingsNav: [t({ message: "Settings pages and parts", comment: "Settings → Sounds, Advanced: the sound as a Settings page is picked or a part opens or folds" }), <SettingsIcon size={15} aria-hidden="true" />],
+    globalCustom: [t({ message: "Global or custom settings", comment: "Settings → Sounds, Advanced: the sound as a layout's settings are switched between Global and Custom" }), <Globe size={15} aria-hidden="true" />],
   };
   const groupNames: Record<SoundGroup, [string, ReactNode]> = {
     cards: [t({ message: "Cards", comment: "Settings → Sounds: the group of the cards' sounds" }), <RectangleVertical size={15} aria-hidden="true" />],
-    rows: [t({ message: "Rows", comment: "Settings → Sounds: the group of the rows' sounds" }), <GalleryHorizontal size={15} aria-hidden="true" />],
+    rows: [t({ message: "Rows", comment: "Settings → Sounds: the group of the rows' sounds" }), <Gamepad size={15} aria-hidden="true" />],
     navigation: [t({ message: "Navigation", comment: "Settings → Sounds: the group of the sounds as you move around the launcher" }), <Compass size={15} aria-hidden="true" />],
   };
   // A group's choice: each group's as it is now kept as its own (the one choice for all there was before let go of).
@@ -1893,7 +2059,7 @@ function InterfaceSounds({ edit }: { edit: PartEdit }) {
     return () => el.removeEventListener(OPTION_HOVER, hovered);
   }, []);
   return (
-    <div className={`${HOME_CHOICE_CLASS} sound-list`} ref={list}>
+    <div className={`${HOME_CHOICE_CLASS} sound-list${off ? " pointer-events-none opacity-40 grayscale" : ""}`} ref={list} inert={off || undefined}>
       {SOUND_GROUPS.map(([group, members]) => {
         const mode = groupMode(settings, group);
         const shown = Boolean(open[group]) && mode !== "off";
@@ -1948,7 +2114,11 @@ function InterfaceSounds({ edit }: { edit: PartEdit }) {
                         data-volume={volume}
                         // A preview of the sound picked as the mouse goes onto the dropdown, still closed.
                         onPointerEnter={(e) => e.pointerType === "mouse" && play(picked, volume)}
-                        onChange={(e) => setSlot(slot, { sound: e.target.value as SoundName })}
+                        onChange={(e) => {
+                          const nextSound = e.target.value as SoundName;
+                          play(nextSound, volume);
+                          setSlot(slot, { sound: nextSound });
+                        }}
                       >
                         {SOUND_NAMES.map((n) => (
                           <option key={n} value={n}>
@@ -1986,27 +2156,183 @@ function InterfaceSounds({ edit }: { edit: PartEdit }) {
 }
 
 /**
- * Music behind the launcher (music.ts), as Quiver Launcher 3 had: a file to choose, its volume, and none. Not on a
- * phone, whose picker gives a file without a path to read it by.
+ * Background music playlist manager, Focus & mute controls, and Interface sounds (music.ts / ui-sound.ts).
  */
 function MusicSetting() {
   const { config, settings: globalSettings, setSettings: setGlobalSettings } = useLauncher();
+  const account = useAccount();
   const musicEdit = usePartEdit("music");
   const soundsEdit = usePartEdit("sounds");
   const settings = musicEdit.s;
   const setSettings = musicEdit.set;
   const problem = useSyncExternalStore(watchMusicProblem, musicProblem);
+  const playing = useSyncExternalStore(watchMusicPlaying, musicPlaying);
   const music = settings.music;
-  // Quiver's own music (the setup offers it) by its name; a file by its own.
-  const builtIn = music === BUILT_IN_MUSIC;
-  const name = builtIn ? BUILT_IN_MUSIC_NAME : music?.split(/[\\/]/).pop();
   const volume = Math.round((settings.musicVolume ?? DEFAULT_MUSIC_VOLUME) * 100);
-  const choose = async () => {
-    // Opening where the last one was.
-    const dir = music && name && !builtIn ? music.slice(0, -name.length) : undefined;
-    const picked = await native.pickMusic(t`Choose music to play in the background`, dir).catch(() => null);
-    if (picked) setSettings({ ...settings, music: picked, musicOff: undefined });
+
+  // Multi-group background music playlist (Generic first, seeded with any legacy single music track).
+  const ROWS = 6;
+  const generic = t({ message: "Generic", comment: "Settings → Sounds: the music list's first group, for any music" });
+  const playlist: MusicPlaylist = settings.musicPlaylist ?? { groups: [{ name: generic, files: music ? [music] : [] }] };
+  const groups = playlist.groups;
+  const [openAt, setOpenAt] = useState(0);
+  const at = Math.min(openAt, Math.max(0, groups.length - 1));
+  const open = groups[at];
+  const queue = musicQueue(music, settings.musicPlaylist);
+
+  const change = (to: (list: MusicPlaylist) => MusicPlaylist) =>
+    setSettings({ ...settings, musicPlaylist: to(settings.musicPlaylist ?? playlist) });
+  const changeGroup = (i: number, to: (g: MusicGroup) => MusicGroup) =>
+    change((list) => ({ ...list, groups: list.groups.map((g, idx) => (idx === i ? to(g) : g)) }));
+
+  // Drag track onto another group to move it.
+  const [dropAt, setDropAt] = useState<number | null>(null);
+  const [dragging, setDragging] = useState<{ file: string; x: number; y: number } | null>(null);
+  const dragged = useRef(false);
+  const moveTrack = (file: string, to: number) => {
+    setDropAt(null);
+    if (to === at) return;
+    change((list) => {
+      const from = list.groups[at];
+      if (!from?.files.includes(file)) return list;
+      const off = from.offFiles?.includes(file);
+      return {
+        ...list,
+        groups: list.groups.map((g, i) =>
+          i === at
+            ? { ...g, files: g.files.filter((f) => f !== file), offFiles: g.offFiles?.filter((f) => f !== file) }
+            : i === to
+              ? {
+                  ...g,
+                  files: g.files.includes(file) ? g.files : [...g.files, file],
+                  ...(g.off && !off
+                    ? { off: undefined, offFiles: g.files.filter((f) => f !== file) }
+                    : { offFiles: off ? [...(g.offFiles ?? []), file] : g.offFiles?.filter((f) => f !== file) }),
+                }
+              : g,
+        ),
+      };
+    });
   };
+  const startDrag = (e: React.PointerEvent, file: string) => {
+    if (e.button !== 0 || (e.target as Element).closest("button")) return;
+    const x0 = e.clientX;
+    const y0 = e.clientY;
+    dragged.current = false;
+    const groupAt = (x: number, y: number) => {
+      const li = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-group-at]");
+      return li ? Number(li.dataset.groupAt) : null;
+    };
+    const move = (m: PointerEvent) => {
+      if (!dragged.current && Math.hypot(m.clientX - x0, m.clientY - y0) < 5) return;
+      dragged.current = true;
+      setDragging({ file, x: m.clientX, y: m.clientY });
+      const over = groupAt(m.clientX, m.clientY);
+      setDropAt(over !== null && over !== at ? over : null);
+    };
+    const up = (u: PointerEvent) => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      setDragging(null);
+      setDropAt(null);
+      if (!dragged.current) return;
+      const over = groupAt(u.clientX, u.clientY);
+      if (over !== null) moveTrack(file, over);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+
+  const [adding, setAdding] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
+  const [folders, setFolders] = useState<string[] | null>(null);
+  const [renaming, setRenaming] = useState<number | null>(null);
+  const [groupMenu, setGroupMenu] = useState<{ at: number; x: number; y: number } | null>(null);
+  const [folded, setFolded] = useState(() => {
+    try {
+      return localStorage.getItem("music-list-folded") === "1";
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem("music-list-folded", folded ? "1" : "0");
+    } catch {
+      /* ignore */
+    }
+  }, [folded]);
+
+  useEffect(() => {
+    if (!groupMenu) return;
+    const away = (e: PointerEvent) => !(e.target as Element | null)?.closest?.(".music-group-menu") && setGroupMenu(null);
+    const key = (e: KeyboardEvent) => e.key === "Escape" && setGroupMenu(null);
+    window.addEventListener("pointerdown", away, true);
+    window.addEventListener("keydown", key);
+    return () => {
+      window.removeEventListener("pointerdown", away, true);
+      window.removeEventListener("keydown", key);
+    };
+  }, [groupMenu]);
+
+  useEffect(() => {
+    if (!adding) return;
+    const away = (e: PointerEvent) => !(e.target as Element | null)?.closest?.(".music-manager-add") && setAdding(false);
+    const key = (e: KeyboardEvent) => e.key === "Escape" && setAdding(false);
+    window.addEventListener("pointerdown", away, true);
+    window.addEventListener("keydown", key);
+    return () => {
+      window.removeEventListener("pointerdown", away, true);
+      window.removeEventListener("keydown", key);
+    };
+  }, [adding]);
+
+  const renameGroup = (i: number, nextName: string) => {
+    setRenaming(null);
+    if (nextName.trim()) changeGroup(i, (g) => ({ ...g, name: nextName.trim() }));
+  };
+  const deleteGroup = (i: number) => {
+    setGroupMenu(null);
+    change((list) => ({ ...list, groups: list.groups.filter((_, idx) => idx !== i) }));
+    if (openAt >= i) setOpenAt(Math.max(0, openAt - 1));
+  };
+  const addFiles = async () => {
+    setAdding(false);
+    const picked = await native.pickMusicMany(t`Choose music to play in the background`, false).catch(() => [] as string[]);
+    if (picked.length) changeGroup(at, (g) => ({ ...g, files: [...g.files, ...picked.filter((f) => !g.files.includes(f))] }));
+  };
+  const addFolders = async () => {
+    setAdding(false);
+    const picked = await native.pickMusicMany(t`Choose folders of music`, true).catch(() => [] as string[]);
+    if (picked.length) setFolders(picked);
+  };
+  const importFolders = async (own: boolean) => {
+    const chosen = folders ?? [];
+    setFolders(null);
+    const found = await Promise.all(chosen.map((f) => native.musicInFolder(f).catch(() => [] as string[])));
+    if (own) {
+      change((list) => ({
+        ...list,
+        groups: [...list.groups, ...chosen.map((f, i) => ({ name: f.split(/[\\/]/).filter(Boolean).pop() ?? f, files: found[i] }))],
+      }));
+      setOpenAt(groups.length);
+    } else {
+      const all = found.flat();
+      changeGroup(0, (g) => ({ ...g, files: [...g.files, ...all.filter((f) => !g.files.includes(f))] }));
+      setOpenAt(0);
+    }
+  };
+  const addGroup = () => {
+    change((list) => ({
+      ...list,
+      groups: [...list.groups, { name: t({ message: `Group ${list.groups.length}`, comment: "Settings → Sounds: a new music group's name" }), files: [] }],
+    }));
+    setOpenAt(groups.length);
+  };
+  const removeFile = (file: string) => changeGroup(at, (g) => ({ ...g, files: g.files.filter((f) => f !== file), offFiles: g.offFiles?.filter((f) => f !== file) }));
+  const toggleFile = (file: string) => changeGroup(at, (g) => ({ ...g, offFiles: g.offFiles?.includes(file) ? g.offFiles.filter((f) => f !== file) : [...(g.offFiles ?? []), file] }));
+  const quietAny = Boolean(globalSettings.quietOthersMusic || globalSettings.quietOthersSounds);
+
   return (
     <section
       className={SETTINGS_SECTION_CLASS}
@@ -2019,45 +2345,341 @@ function MusicSetting() {
         details={t({ message: "The sounds Quiver plays, such as music of your own in the background while it's open.", comment: "Settings: description under the Sounds heading, while it's open" })}
       />
       <SettingsGroup icon={<Music size={16} aria-hidden="true" />} title={<Trans comment="Settings → Sounds: the group of background music's settings">Background music</Trans>} extra={<LayoutPick edit={musicEdit} />} />
-      {/* One row as a setting's: its short name and the file (or none) under it, the buttons on the right. */}
-      <div className="steam-row-line flex flex-wrap items-center justify-between gap-x-4 gap-y-2.5 transition-colors duration-180">
+      <label className={settingsToggleClass(!settings.musicOff)}>
+        <input
+          className={SETTINGS_SWITCH_CLASS}
+          type="checkbox"
+          checked={!settings.musicOff}
+          onChange={(e) => setSettings({ ...settings, musicOff: e.target.checked ? undefined : true })}
+        />
         <OptionText
           name={
             <>
-              <Trans comment="Setting: the music file played behind Quiver">Music file</Trans>
-              <CustomDot on={musicEdit.differs((x) => x.music)} />
+              <Trans comment="Setting: whether background music is active">Play background music</Trans>
+              <CustomDot on={musicEdit.differs((x) => !x.musicOff)} />
             </>
           }
-          description={name ?? <Trans comment="Under the Music file setting, while no music is chosen">None chosen. It fades out while you play.</Trans>}
+          description={<Trans>Pause music without forgetting your playlist.</Trans>}
         />
-        <div className="music-buttons m-0 flex flex-none flex-wrap gap-2">
-          <Button onClick={() => void choose()}>{music ? <Trans>Change…</Trans> : <Trans>Choose music…</Trans>}</Button>
-          {music && (
-            <Button onClick={() => setSettings({ ...settings, music: undefined, musicOff: undefined })}>
-              <Trans comment="Button: no background music, or no background picture">Remove</Trans>
-            </Button>
-          )}
+      </label>
+      <div className="music-manager overflow-hidden rounded-xl border border-line bg-panel">
+        <div
+          className="music-manager-bar flex flex-wrap items-center justify-between gap-2 border-b border-line bg-field/50 px-3 py-2 cursor-pointer select-none"
+          onClick={(e) => !(e.target as Element).closest("button, input, [role='menu']") && setFolded(!folded)}
+          aria-expanded={!folded}
+        >
+          <div className="flex min-w-0 items-center gap-2">
+            <button
+              type="button"
+              className="grid size-7 place-items-center rounded-md text-muted transition-colors hover:bg-field-hover hover:text-strong"
+              aria-label={t({ message: "How the music list works", comment: "Settings → Sounds: the music list's help button" })}
+              aria-expanded={helpOpen}
+              onClick={() => setHelpOpen((v) => !v)}
+            >
+              <CircleHelp size={16} aria-hidden="true" />
+            </button>
+            <span className="truncate text-[14px] font-semibold text-strong">
+              {account.user?.name
+                ? t({ message: `${account.user.name}'s Jams`, comment: "Settings → Sounds: the music list's title, with the signed-in player's name" })
+                : <Trans comment="Settings → Sounds: the music list's title, signed out">My Music</Trans>}
+            </span>
+            <CustomDot on={musicEdit.differs((x) => [x.musicOff, x.musicPlaylist, x.music])} />
+          </div>
+          <div className="flex items-center gap-2">
+            <div className={HOME_SEGMENTED_CLASS} role="group" aria-label={t({ message: "Background music", comment: "Setting: the main switch for music played behind Quiver" })}>
+              {(["off", "order", "shuffle"] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  className={HOME_SEG_BTN_CLASS}
+                  aria-label={
+                    mode === "off"
+                      ? t({ message: "Off", comment: "Background music: none plays" })
+                      : mode === "order"
+                        ? t({ message: "In order", comment: "Background music: the music list plays in order" })
+                        : t({ message: "Shuffle", comment: "Background music: the music list plays shuffled" })
+                  }
+                  title={
+                    mode === "off"
+                      ? t({ message: "Off", comment: "Background music: none plays" })
+                      : mode === "order"
+                        ? t({ message: "In order", comment: "Background music: the music list plays in order" })
+                        : t({ message: "Shuffle", comment: "Background music: the music list plays shuffled" })
+                  }
+                  aria-pressed={mode === "off" ? Boolean(settings.musicOff) : !settings.musicOff && (mode === "shuffle") === Boolean(playlist.shuffle)}
+                  onClick={() => {
+                    if (mode === "off") {
+                      setSettings({ ...settings, musicOff: true });
+                    } else {
+                      setSettings({
+                        ...settings,
+                        musicOff: undefined,
+                        musicPlaylist: { ...(settings.musicPlaylist ?? playlist), shuffle: mode === "shuffle" || undefined },
+                      });
+                    }
+                  }}
+                >
+                  {mode === "off" ? <VolumeX size={16} aria-hidden="true" /> : mode === "order" ? <ListOrdered size={16} aria-hidden="true" /> : <Shuffle size={16} aria-hidden="true" />}
+                </button>
+              ))}
+            </div>
+            <span className={`flex items-center gap-1${settings.musicOff ? " opacity-40" : ""}`} inert={Boolean(settings.musicOff) || undefined}>
+              <Button
+                className="size-8 min-h-0 p-0"
+                onClick={addGroup}
+                aria-label={t({ message: "New group", comment: "Button: make a new group in the music list" })}
+                title={t({ message: "New group", comment: "Button: make a new group in the music list" })}
+              >
+                <FolderPlus size={16} aria-hidden="true" />
+              </Button>
+              <span className="music-manager-add relative">
+                <Button
+                  className="size-8 min-h-0 p-0"
+                  onClick={() => setAdding(!adding)}
+                  aria-expanded={adding}
+                  aria-label={t({ message: "Add", comment: "Button: add music files or folders to the list" })}
+                  title={t({ message: "Add", comment: "Button: add music files or folders to the list" })}
+                >
+                  <Plus size={16} aria-hidden="true" />
+                </Button>
+                {adding && (
+                  <span
+                    className="absolute right-0 top-[calc(100%+6px)] z-30 grid min-w-36 gap-0.5 rounded-lg border border-line-strong bg-panel p-1 shadow-[0_12px_28px_var(--card-shadow)]"
+                    role="menu"
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] text-fg transition-colors hover:bg-field-hover hover:text-strong"
+                      onClick={() => void addFiles()}
+                    >
+                      <Music size={15} aria-hidden="true" className="text-muted" />
+                      <Trans comment="Music list's Add: pick music files">Files…</Trans>
+                    </button>
+                    <button
+                      type="button"
+                      role="menuitem"
+                      className="flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] text-fg transition-colors hover:bg-field-hover hover:text-strong"
+                      onClick={() => void addFolders()}
+                    >
+                      <FolderOpen size={15} aria-hidden="true" className="text-muted" />
+                      <Trans comment="Music list's Add: pick folders of music">Folders…</Trans>
+                    </button>
+                  </span>
+                )}
+              </span>
+            </span>
+          </div>
         </div>
+        {helpOpen && (
+          <div className="border-b border-line bg-bg/60 px-3.5 py-2.5 text-[12px] text-muted">
+            <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+              {[
+                [t`Off / In order / Shuffle`, t`Turn music off, play the active queue in order, or shuffle.`],
+                [t`Groups & tracks`, t`Click a group to inspect its tracks; double-click or right-click a group to rename or delete it.`],
+                [t`Click a track`, t`Plays that track immediately for preview.`],
+                [t`Drag a track`, t`Drop a track onto another group on the left to move it.`],
+              ].map(([what, does]) => (
+                <div key={what} className="contents">
+                  <dt className="font-semibold text-fg">{what}</dt>
+                  <dd className="m-0">{does}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        )}
+        {folders && (
+          <div className="flex flex-wrap items-center gap-2 border-b border-line bg-accent/10 px-3 py-2 text-[13px] text-strong" role="alertdialog">
+            <span className="mr-auto font-medium">{plural(folders.length, { one: "Add # folder as:", other: "Add # folders as:" })}</span>
+            <Button onClick={() => void importFolders(true)}>{folders.length === 1 ? <Trans>Its own group</Trans> : <Trans>A group each</Trans>}</Button>
+            <Button onClick={() => void importFolders(false)}>
+              <Trans comment="Music list: a folder's files added as tracks in the Generic group">Tracks in Generic</Trans>
+            </Button>
+            <Button onClick={() => setFolders(null)}>
+              <Trans>Cancel</Trans>
+            </Button>
+          </div>
+        )}
+        {dragging &&
+          createPortal(
+            <div
+              className="pointer-events-none fixed z-50 flex items-center gap-1.5 rounded-lg border border-accent bg-panel px-2.5 py-1.5 text-[12.5px] font-medium text-strong shadow-lg"
+              style={{ left: dragging.x + 12, top: dragging.y + 8 }}
+            >
+              <Music size={14} aria-hidden="true" className="text-accent" />
+              {dragging.file === BUILT_IN_MUSIC ? BUILT_IN_MUSIC_NAME : dragging.file.split(/[\\/]/).pop()}
+            </div>,
+            document.body,
+          )}
+        {groupMenu &&
+          createPortal(
+            <div
+              className="music-group-menu fixed z-50 grid min-w-36 gap-0.5 rounded-lg border border-line-strong bg-panel p-1 shadow-[0_12px_28px_var(--card-shadow)]"
+              role="menu"
+              style={{ left: groupMenu.x, top: groupMenu.y }}
+            >
+              <button
+                type="button"
+                role="menuitem"
+                className="flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] text-fg transition-colors hover:bg-field-hover hover:text-strong"
+                onClick={() => {
+                  setRenaming(groupMenu.at);
+                  setGroupMenu(null);
+                }}
+              >
+                <Pencil size={14} aria-hidden="true" />
+                <Trans comment="Music list: a group's right-click menu, renaming it">Rename</Trans>
+              </button>
+              <button
+                type="button"
+                role="menuitem"
+                className="flex cursor-pointer items-center gap-2 rounded-md px-2.5 py-1.5 text-left text-[13px] text-danger transition-colors hover:bg-danger/12"
+                onClick={() => deleteGroup(groupMenu.at)}
+              >
+                <Trash2 size={14} aria-hidden="true" />
+                <Trans comment="Music list: a group's right-click menu, deleting it and its list of tracks">Delete group</Trans>
+              </button>
+            </div>,
+            document.body,
+          )}
+        {!folded && (
+          <div
+            className={`grid grid-cols-1 divide-y divide-line sm:grid-cols-[minmax(160px,0.9fr)_minmax(0,1.4fr)] sm:divide-x sm:divide-y-0${settings.musicOff ? " opacity-45" : ""}`}
+            inert={Boolean(settings.musicOff) || undefined}
+          >
+            <ul
+              className="m-0 max-h-[240px] list-none divide-y divide-line/60 overflow-y-auto p-0"
+              aria-label={t({ message: "Groups", comment: "Settings → Sounds: the music list's groups" })}
+            >
+              {groups.map((group, i) => {
+                const isPlayingGroup = playing !== undefined && group.files.includes(playing);
+                const isOpen = i === at;
+                return (
+                  <li
+                    key={i}
+                    data-on={!group.off || undefined}
+                    data-open={isOpen || undefined}
+                    data-playing={isPlayingGroup || undefined}
+                    data-drop={dropAt === i || undefined}
+                    data-group-at={i}
+                    className={`flex h-[38px] cursor-pointer items-center gap-2 px-2.5 text-[13px] transition-colors ${
+                      dropAt === i
+                        ? "bg-accent/20 text-strong"
+                        : isOpen
+                          ? "bg-field text-strong"
+                          : "hover:bg-field/60"
+                    } ${group.off ? "text-muted" : "text-fg"}`}
+                    onClick={() => setOpenAt(i)}
+                    onDoubleClick={() => i > 0 && setRenaming(i)}
+                    onContextMenu={(e) => {
+                      if (i === 0) return;
+                      e.preventDefault();
+                      setGroupMenu({ at: i, x: e.clientX, y: e.clientY });
+                    }}
+                  >
+                    <button
+                      type="button"
+                      className={`grid size-6 shrink-0 cursor-pointer place-items-center rounded-md transition-colors hover:bg-field-hover ${group.off ? "text-muted" : "text-accent"}`}
+                      aria-pressed={!group.off}
+                      aria-label={t({ message: "Play this group", comment: "Settings → Sounds: switches a music group in or out of what plays" })}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        changeGroup(i, (g) => ({ ...g, off: !g.off || undefined }));
+                      }}
+                    >
+                      <Folder size={16} aria-hidden="true" />
+                    </button>
+                    {renaming === i ? (
+                      <input
+                        className="min-w-0 flex-1 rounded border border-accent bg-bg px-1.5 py-0.5 text-[13px] text-strong outline-none"
+                        defaultValue={group.name}
+                        autoFocus
+                        onFocus={(e) => e.currentTarget.select()}
+                        onClick={(e) => e.stopPropagation()}
+                        onBlur={(e) => renameGroup(i, e.currentTarget.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") e.currentTarget.blur();
+                          else if (e.key === "Escape") setRenaming(null);
+                        }}
+                      />
+                    ) : (
+                      <span className={`min-w-0 flex-1 truncate font-medium ${isPlayingGroup ? "text-accent" : ""}`}>
+                        {i === 0 ? generic : group.name}
+                      </span>
+                    )}
+                    <span className="shrink-0 text-[11.5px] text-muted tabular-nums" aria-label={plural(group.files.length, { one: "# track", other: "# tracks" })}>
+                      {group.files.length}
+                    </span>
+                    {isOpen && <ChevronRight size={14} className="shrink-0 text-muted" aria-hidden="true" />}
+                  </li>
+                );
+              })}
+              {Array.from({ length: Math.max(0, ROWS - groups.length) }, (_, i) => (
+                <li key={`empty-g-${i}`} className="h-[38px] bg-bg/20" aria-hidden="true" />
+              ))}
+            </ul>
+            <ul
+              className="m-0 max-h-[240px] list-none divide-y divide-line/60 overflow-y-auto p-0"
+              aria-label={t({ message: "Music files", comment: "Settings → Sounds: the music list's files" })}
+            >
+              {open?.files.map((file) => {
+                const on = !open.offFiles?.includes(file);
+                const isPlayingTrack = playing === file;
+                return (
+                  <li
+                    key={file}
+                    data-on={on || undefined}
+                    data-playing={isPlayingTrack || undefined}
+                    data-dragging={dragging?.file === file || undefined}
+                    className={`flex h-[38px] cursor-pointer items-center gap-2 px-2.5 text-[13px] transition-colors hover:bg-field/60 ${
+                      isPlayingTrack ? "bg-accent/10 text-accent" : on ? "text-fg" : "text-muted"
+                    } ${dragging?.file === file ? "opacity-40" : ""}`}
+                    onClick={() => !dragged.current && playNow(file)}
+                    onPointerDown={(e) => startDrag(e, file)}
+                  >
+                    <span className="min-w-0 flex-1 truncate font-medium">
+                      {file === BUILT_IN_MUSIC ? BUILT_IN_MUSIC_NAME : file.split(/[\\/]/).pop()}
+                    </span>
+                    <button
+                      type="button"
+                      className={`grid size-6 shrink-0 cursor-pointer place-items-center rounded-md transition-colors hover:bg-field-hover ${on ? "text-accent" : "text-muted"}`}
+                      aria-pressed={on}
+                      aria-label={t({ message: "Play this track in the queue", comment: "Settings → Sounds: switches a track in or out of what plays" })}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        toggleFile(file);
+                      }}
+                    >
+                      {on ? <Volume2 size={15} aria-hidden="true" /> : <VolumeX size={15} aria-hidden="true" />}
+                    </button>
+                    <button
+                      type="button"
+                      className="grid size-6 shrink-0 cursor-pointer place-items-center rounded-md text-muted transition-colors hover:bg-danger/12 hover:text-danger"
+                      aria-label={t`Remove`}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        removeFile(file);
+                      }}
+                    >
+                      <Trash2 size={15} aria-hidden="true" />
+                    </button>
+                  </li>
+                );
+              })}
+              {open && open.files.length === 0 && (
+                <li className="flex h-[38px] items-center px-3 text-[12.5px] text-muted">
+                  <Trans comment="Empty music group hint">No tracks yet. Use + to add files or folders.</Trans>
+                </li>
+              )}
+              {Array.from({ length: Math.max(0, ROWS - Math.max(1, open?.files.length ?? 0)) }, (_, i) => (
+                <li key={`empty-f-${i}`} className="h-[38px] bg-bg/20" aria-hidden="true" />
+              ))}
+            </ul>
+          </div>
+        )}
       </div>
-      {music && (
+      {queue.length > 0 && (
         <>
-          <label className={settingsToggleClass(!settings.musicOff, { dependent: true })}>
-            <input
-              className={SETTINGS_SWITCH_CLASS}
-              type="checkbox"
-              checked={!settings.musicOff}
-              onChange={(e) => setSettings({ ...settings, musicOff: e.target.checked ? undefined : true })}
-            />
-            <OptionText
-              name={
-                <>
-                  <Trans comment="Setting: whether the chosen background music file is active">Play background music</Trans>
-                  <CustomDot on={musicEdit.differs((x) => !x.musicOff)} />
-                </>
-              }
-              description={<Trans>Pause music without forgetting your chosen track.</Trans>}
-            />
-          </label>
           <Field
             className={`${SETTINGS_FIELD_CLASS} settings-dependent [&>.ql-field-label]:ml-5 [&>input]:w-auto [&>input]:min-w-0 [&>input]:max-w-full [&>input]:flex-[0_1_220px]`}
             label={
@@ -2067,7 +2689,17 @@ function MusicSetting() {
               </>
             }
           >
-            <input className={SETTINGS_RANGE_CLASS} type="range" min={0} max={100} step={5} value={volume} disabled={Boolean(settings.musicOff)} style={{ "--fill": `${volume}%` } as CSSProperties} onChange={(e) => setSettings({ ...settings, musicVolume: Number(e.target.value) / 100 })} />
+            <input
+              className={SETTINGS_RANGE_CLASS}
+              type="range"
+              min={0}
+              max={100}
+              step={5}
+              value={volume}
+              disabled={Boolean(settings.musicOff)}
+              style={{ "--fill": `${volume}%` } as CSSProperties}
+              onChange={(e) => setSettings({ ...settings, musicVolume: Number(e.target.value) / 100 })}
+            />
           </Field>
           <label className={settingsToggleClass(Boolean(settings.musicUnfocused), { disabled: Boolean(settings.musicOff), dependent: true })}>
             <input
@@ -2121,10 +2753,49 @@ function MusicSetting() {
               description={<Trans>Silence Quiver&apos;s clicks and whooshes while another program or launched game is playing audio.</Trans>}
             />
           </label>
+          <div className={`ml-5 -mr-3 flex min-h-12 flex-wrap items-center justify-between gap-x-4 gap-y-2 rounded-lg px-3 py-1.5 transition-opacity${quietAny ? "" : " opacity-45"}`}>
+            <OptionText
+              name={<Trans comment="Setting: how long other apps must be quiet before Quiver's muted sounds and music play again">Silence before Quiver sounds resume</Trans>}
+              description={<Trans comment="Under the Silence before Quiver sounds resume setting">How long other apps must be quiet first.</Trans>}
+            />
+            <div className={HOME_SEGMENTED_CLASS} role="group" aria-label={t`Silence before Quiver sounds resume`}>
+              {[0, 2, 5, 10, 30].map((seconds) => (
+                <button
+                  key={seconds}
+                  type="button"
+                  className={HOME_SEG_BTN_CLASS}
+                  disabled={!quietAny}
+                  aria-pressed={(globalSettings.quietOthersResume ?? 2) === seconds}
+                  onClick={() => setGlobalSettings({ ...globalSettings, quietOthersResume: seconds === 2 ? undefined : seconds })}
+                >
+                  {seconds === 0
+                    ? t({ message: "Instantly", comment: "Time of silence before Quiver sounds resume: none" })
+                    : t({ message: `${seconds}s`, comment: "Time of silence before Quiver sounds resume: a number of seconds, such as 5s" })}
+                </button>
+              ))}
+            </div>
+          </div>
         </>
       )}
       <SettingsGroup icon={<Volume2 size={16} aria-hidden="true" />} title={<Trans comment="Settings → Sounds: the group of the small sounds Quiver makes as you use it">Interface sounds</Trans>} extra={<LayoutPick edit={soundsEdit} />} />
-      <InterfaceSounds edit={soundsEdit} />
+      <label className={settingsToggleClass(!soundsEdit.s.uiSoundsOff)}>
+        <input
+          className={SETTINGS_SWITCH_CLASS}
+          type="checkbox"
+          checked={!soundsEdit.s.uiSoundsOff}
+          onChange={(e) => soundsEdit.set({ ...soundsEdit.s, uiSoundsOff: e.target.checked ? undefined : true })}
+        />
+        <OptionText
+          name={
+            <>
+              <Trans comment="Setting: master toggle for Quiver's interface sounds">Interface sounds</Trans>
+              <CustomDot on={soundsEdit.differs((x) => !x.uiSoundsOff)} />
+            </>
+          }
+          description={<Trans>Clicks and soft motion cues as you move around the launcher.</Trans>}
+        />
+      </label>
+      <InterfaceSounds edit={soundsEdit} off={Boolean(soundsEdit.s.uiSoundsOff)} />
     </section>
   );
 }

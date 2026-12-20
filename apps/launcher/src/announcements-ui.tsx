@@ -7,7 +7,7 @@
  * they've seen it here or on the website.
  */
 import { useEffect, useState } from "react";
-import { Flag, Megaphone, X } from "lucide-react";
+import { CheckCheck, Eye, EyeOff, Flag, Megaphone, X } from "lucide-react";
 import { plural, t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { Announcement, Entry } from "@quiverlauncher/api";
@@ -216,6 +216,7 @@ export function AnnouncementsDialog({ onClose }: { onClose: () => void }) {
           className="inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-line bg-field px-3 py-[5px] text-[13px] font-medium text-fg transition-colors hover:bg-field-hover hover:text-strong"
           onClick={() => restore(a.id)}
         >
+          <Eye size={16} aria-hidden="true" />
           <Trans>Show again</Trans>
         </button>
       ) : (
@@ -239,7 +240,8 @@ export function AnnouncementsDialog({ onClose }: { onClose: () => void }) {
         onClick={(e) => e.stopPropagation()}
       >
         <div className="detail-body flex flex-col gap-3 px-6 pb-6 pt-5">
-          <h2 className="m-0 text-lg font-semibold text-strong">
+          <h2 className="m-0 inline-flex items-center gap-2 text-lg font-semibold text-strong">
+            <Megaphone size={20} className="text-accent" aria-hidden="true" />
             <Trans>Announcements</Trans>
           </h2>
           {notices.length > 0 && (
@@ -283,6 +285,7 @@ export function AnnouncementsDialog({ onClose }: { onClose: () => void }) {
                 className="inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border border-line bg-field px-3.5 py-2 text-sm font-medium text-fg transition-colors hover:bg-field-hover hover:text-strong"
                 onClick={() => setShowDismissed(!showDismissed)}
               >
+                {showDismissed ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
                 {showDismissed ? t`Hide dismissed` : t`Show dismissed (${count})`}
               </button>
             )}
@@ -291,6 +294,7 @@ export function AnnouncementsDialog({ onClose }: { onClose: () => void }) {
                 className="inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border border-line bg-field px-3.5 py-2 text-sm font-medium text-fg transition-colors hover:bg-field-hover hover:text-strong"
                 onClick={() => dismiss(...shown.map((a) => a.id))}
               >
+                <CheckCheck size={16} aria-hidden="true" />
                 <Trans>Dismiss all</Trans>
               </button>
             )}

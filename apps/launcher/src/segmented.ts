@@ -26,12 +26,13 @@ export function startSegmented() {
     }
   };
 
-  const all = (root: ParentNode) => root.querySelectorAll<HTMLElement>(".segmented").forEach(place);
+  const GLIDES = ".segmented, .layout-pick";
+  const all = (root: ParentNode) => root.querySelectorAll<HTMLElement>(GLIDES).forEach(place);
   new MutationObserver((changes) => {
     const touched = new Set<HTMLElement>();
     for (const c of changes) {
       if (c.type === "attributes") {
-        const seg = (c.target as Element).closest<HTMLElement>(".segmented");
+        const seg = (c.target as Element).closest<HTMLElement>(GLIDES);
         if (seg) {
           touched.add(seg);
           // Another tile chosen: this move glides, then the box stays put again.
@@ -44,9 +45,9 @@ export function startSegmented() {
       } else
         for (const n of c.addedNodes)
           if (n instanceof Element) {
-            if (n.matches(".segmented")) touched.add(n as HTMLElement);
-            n.querySelectorAll<HTMLElement>(".segmented").forEach((s) => touched.add(s));
-            const seg = n.parentElement?.closest<HTMLElement>(".segmented");
+            if (n.matches(GLIDES)) touched.add(n as HTMLElement);
+            n.querySelectorAll<HTMLElement>(GLIDES).forEach((s) => touched.add(s));
+            const seg = n.parentElement?.closest<HTMLElement>(GLIDES);
             if (seg) touched.add(seg);
           }
     }
