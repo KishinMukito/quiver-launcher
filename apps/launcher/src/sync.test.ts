@@ -256,6 +256,24 @@ test("mutation-hardened sync invariants: pending tags, custom hosts, removal/cus
     { key: "github:me/port", add: true, custom },
   ]);
 
+  // A custom app added again without its repository goes as the repository its key names, never as a catalog id
+  // (the account refuses the whole save for one); a key on a host the account doesn't know stays on this computer.
+  const readdedItem = item("github:me/port", { account: "me", pending: { added: true }, overrides: { name: "Port" } });
+  const readded = changesFrom(
+    [
+      readdedItem,
+      item("github:git.internal/me/tool", { account: "me", pending: { added: true } }),
+      item("gitea:me/gone", { account: "me", removed: true, pending: { removed: true } }),
+    ],
+    "me",
+  );
+  expect(readded).toEqual([
+    { key: "github:me/port", add: true, custom: { provider: "github", repository: "me/port", name: "port" }, name: "Port" },
+    { key: "gitea:me/gone", removed: true },
+  ]);
+  // Once saved, it has nothing left to save.
+  expect(afterSaving([readdedItem], readded, "me")[0]?.pending).toBeUndefined();
+
   // hasFilters recognizes every single filter criterion on its own.
   const empty = { tags: [], consoles: [] };
   expect(hasFilters(empty)).toBe(false);
