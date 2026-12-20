@@ -28,6 +28,11 @@ after(async () => {
   await stop();
 });
 
+/** The catalog's cards under the front page's shelves, so far. */
+const gridCards = () => page.evaluate(() => document.querySelectorAll(".discover ~ * article").length);
+/** Till more cards than `had` are in: the next page's. */
+const morePast = (had) => page.waitForFunction((had) => document.querySelectorAll(".discover ~ * article").length > had, had);
+
 const nextPages = () => s.api.catalogQueries().filter((q) => q.path === "catalog:list" && q.args.paginationOpts.cursor).length;
 
 /**
@@ -48,13 +53,18 @@ test("the next page is asked for before Show more is on the screen", async () =>
   assert.ok((await showMoreBelow(3)) > 2.8, "the page scrolled to there, well past the two screens it loads ahead");
   await page.waitForTimeout(500);
   assert.equal(nextPages(), asked, "not while the end is far off");
+  const had = await gridCards();
   await showMoreBelow(1.5);
-  // The cards come to more than a page's.
-  await page.waitForFunction(() => document.querySelectorAll(".discover ~ * article").length > 48);
+  await morePast(had);
   assert.equal(nextPages(), asked + 1);
 });
 
 test("asking for the next page doesn't hold the stick's scrolling up", async () => {
+  // A page past the first, so what the stick scrolls over as it asks is the catalog's cards, as it is from then on, not
+  // still the front page's shelves above the first page's 24.
+  const had = await gridCards();
+  await showMoreBelow(1.5);
+  await morePast(had);
   // Its answer waits till the page has said it's coming (its spinner), so the two can't come at once.
   let answer;
   const answered = new Promise((resolve) => (answer = resolve));
@@ -116,12 +126,13 @@ test("the stick held at the end goes on once the next page comes", async () => {
       return { top: area.scrollTop, atEnd: area.scrollTop + area.clientHeight >= area.scrollHeight - 1 };
     });
   await showMoreBelow(1);
+  const had = await gridCards();
   await s.pad("RightStickDown", true);
   try {
     await s.until(async () => (await end()).atEnd);
     const { top } = await end();
     answer();
-    await page.waitForFunction(() => document.querySelectorAll(".discover ~ * article").length > 48);
+    await morePast(had);
     // Still held, and on past where the page ended.
     await s.until(async () => (await end()).top > top + 200, 5000).catch(() => assert.fail(`the stick stayed at the end (${top})`));
   } finally {
