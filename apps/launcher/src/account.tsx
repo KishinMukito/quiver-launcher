@@ -142,6 +142,8 @@ export type CatalogDefaults = {
   console?: string;
   ai?: string;
   setup?: string;
+  verdicts?: string[];
+  formats?: string[];
   sort?: string;
 };
 

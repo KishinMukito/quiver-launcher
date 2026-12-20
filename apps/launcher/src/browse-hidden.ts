@@ -4,7 +4,7 @@
  * the library's own hidden apps, which are in it and only tucked away.
  * Each by its slug too, to ask the site for them alone in Only hidden apps.
  */
-import type { AppQuery, Entry } from "@quiverlauncher/api";
+import { ratingVerdict, type AppQuery, type Entry } from "@quiverlauncher/api";
 import { hasEasySetup } from "@quiverlauncher/ui";
 
 export type HiddenApp = { id: string; slug: string };
@@ -19,7 +19,7 @@ const words = (text: string) => text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filt
 export function hiddenMatches(
   entry: Entry,
   search: string,
-  { projectTypes, consoles, ai, setup }: Pick<AppQuery, "projectTypes" | "consoles" | "ai" | "setup">,
+  { projectTypes, consoles, ai, setup, verdicts, formats }: Pick<AppQuery, "projectTypes" | "consoles" | "ai" | "setup" | "verdicts" | "formats">,
   /** Each console's maker, for "maker:Nintendo". */
   makers: Record<string, string> = {},
 ) {
@@ -30,7 +30,9 @@ export function hiddenMatches(
     (!projectTypes?.length || projectTypes.includes(entry.projectType)) &&
     (!consoles?.length || consoles.some(has)) &&
     (ai === "no-ai" ? !entry.aiLevel || entry.aiLevel === "none" : ai !== "no-generated" || entry.aiLevel !== "generated") &&
-    (!setup || hasEasySetup(entry))
+    (!setup || hasEasySetup(entry)) &&
+    (!verdicts?.length || verdicts.includes(ratingVerdict(entry))) &&
+    (!formats?.length || Boolean(entry.releaseFormats?.some((f) => formats.includes(f))))
   );
 }
 

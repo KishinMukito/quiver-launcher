@@ -1,0 +1,109 @@
+/**
+ * Browse's server-side Player reports (verdict/verdicts) and Download format
+ * (format/formats) filters: sends the server-side query params directly to
+ * /api/v1/apps and renders matching cards without extra per-app /releases calls.
+ */
+import { after, before, test } from "node:test";
+import assert from "node:assert/strict";
+import { openApp, stop } from "./app.js";
+
+let s, page;
+
+before(async () => {
+  s = await openApp();
+  ({ page } = s);
+});
+
+after(async () => {
+  await s?.close();
+  await stop();
+});
+
+const appRequests = () =>
+  s.api
+    .apiRequests()
+    .map((r) => new URL(r, "http://x"))
+    .filter((u) => u.pathname === "/api/v1/apps");
+
+const releaseRequests = () =>
+  s.api
+    .apiRequests()
+    .map((r) => new URL(r, "http://x"))
+    .filter((u) => /^\/api\/v1\/apps\/[^/]+\/releases$/.test(u.pathname));
+
+const shownSlugs = () =>
+  page.locator("article[data-slug]").evaluateAll((all) => all.map((a) => a.dataset.slug));
+
+test("Player reports and Download format filters query /api/v1/apps directly and compose cleanly", async () => {
+  await page.getByRole("button", { name: "Discover" }).first().click();
+  await s.until(async () => (await page.locator("article[data-slug]").count()) > 0);
+  const releasesBefore = releaseRequests().length;
+
+  // Open the Filters bar and select a single verdict ("Doesn't run").
+  await page.locator(".browse-bar .search-filters").click();
+  await page.getByRole("button", { name: /Player reports/ }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Doesn't run" }).click();
+  // Close the menu by clicking the pill button again.
+  await page.getByRole("button", { name: /Player reports/ }).click();
+
+  await s.until(async () => {
+    const slugs = await shownSlugs();
+    return slugs.length === 1 && slugs[0] === "test-remake";
+  });
+  assert.equal(appRequests().at(-1)?.searchParams.get("verdict"), "broken");
+  assert.equal(appRequests().at(-1)?.searchParams.get("verdicts"), null);
+
+  // Add a second verdict ("Runs great") -> plural `verdicts=runs,broken` (or `broken,runs`).
+  await page.getByRole("button", { name: /Player reports/ }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Runs great" }).click();
+  await page.getByRole("button", { name: /Player reports/ }).click();
+
+  await s.until(async () => (await shownSlugs()).length === 3);
+  assert.deepEqual(
+    appRequests()
+      .at(-1)
+      ?.searchParams.get("verdicts")
+      ?.split(",")
+      .sort(),
+    ["broken", "runs"],
+  );
+
+  // Combine with a single Download format ("Flatpak") -> only Tampered Port matches.
+  await page.getByRole("button", { name: /Download format/ }).click();
+  await page.getByRole("menuitemcheckbox", { name: "Flatpak" }).click();
+  await page.getByRole("button", { name: /Download format/ }).click();
+
+  await s.until(async () => {
+    const slugs = await shownSlugs();
+    return slugs.length === 1 && slugs[0] === "tampered-port";
+  });
+  assert.equal(appRequests().at(-1)?.searchParams.get("format"), "flatpak");
+
+  // Add AppImage -> plural `formats` returns Test Port + Tampered Port.
+  await page.getByRole("button", { name: /Download format/ }).click();
+  await page.getByRole("menuitemcheckbox", { name: "AppImage" }).click();
+  await page.getByRole("button", { name: /Download format/ }).click();
+
+  await s.until(async () => {
+    const slugs = await shownSlugs();
+    return slugs.length === 2 && slugs.includes("test-port") && slugs.includes("tampered-port");
+  });
+  assert.deepEqual(
+    appRequests()
+      .at(-1)
+      ?.searchParams.get("formats")
+      ?.split(",")
+      .sort(),
+    ["appimage", "flatpak"],
+  );
+
+  // Zero N+1 per-app /releases fetches happened during format filtering!
+  assert.equal(releaseRequests().length, releasesBefore);
+
+  // Clear all resets both server-side filters cleanly.
+  await page.getByRole("button", { name: "Clear all" }).click();
+  await s.until(async () => {
+    const last = appRequests().at(-1)?.searchParams;
+    return Boolean(last) && !last.has("verdict") && !last.has("verdicts") && !last.has("format") && !last.has("formats");
+  });
+});

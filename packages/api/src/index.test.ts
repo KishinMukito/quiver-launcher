@@ -114,6 +114,8 @@ describe("@quiverlauncher/api client", () => {
       platforms: ["windows", "linux"],
       projectTypes: ["port", "tool"],
       consoles: ["n64", "maker:sega", "ps1"],
+      verdicts: ["runs", "minor"],
+      formats: ["flatpak", "appimage"],
       hideDevelopers: manyDevs,
     });
     const second = new URL(seen[1]!.url);
@@ -121,7 +123,20 @@ describe("@quiverlauncher/api client", () => {
     expect(second.searchParams.get("projectTypes")).toBe("port,tool");
     expect(second.searchParams.get("consoles")).toBe("n64,ps1");
     expect(second.searchParams.get("makers")).toBe("sega");
+    expect(second.searchParams.get("verdicts")).toBe("runs,minor");
+    expect(second.searchParams.get("formats")).toBe("flatpak,appimage");
     expect(second.searchParams.get("hideDevelopers")!.split(",")).toHaveLength(50);
+
+    // Single-element verdicts/formats serialize as singular verdict/format for cache parity.
+    await client.apps({
+      verdicts: ["runs"],
+      formats: ["flatpak"],
+    });
+    const third = new URL(seen[2]!.url);
+    expect(third.searchParams.get("verdict")).toBe("runs");
+    expect(third.searchParams.get("verdicts")).toBeNull();
+    expect(third.searchParams.get("format")).toBe("flatpak");
+    expect(third.searchParams.get("formats")).toBeNull();
   });
 
   it("guards app(), maps 404 to null on optional lookups, and filters matchingGames()", async () => {

@@ -2055,6 +2055,14 @@ msgid "Any AI use"
 msgstr "任意 AI 使用情況"
 
 #: ../../apps/launcher/src/App.tsx
+msgid "Any format"
+msgstr ""
+
+#: ../../apps/launcher/src/App.tsx
+msgid "Any player reports"
+msgstr ""
+
+#: ../../apps/launcher/src/App.tsx
 msgid "Any project type"
 msgstr "任意專案型別"
 
@@ -2080,6 +2088,11 @@ msgstr "任何擁有連結的人都可以在 quiverlauncher.com 上檢視它，�
 
 #: ../../apps/launcher/src/share-setup-ui.tsx
 msgid "Anything the next player should know? (optional)"
+msgstr ""
+
+#. Download format filter: Android .apk package
+#: ../../apps/launcher/src/App.tsx
+msgid "APK"
 msgstr ""
 
 #. Which name is the large one on a library card: the app's (the port's)
@@ -2137,6 +2150,11 @@ msgstr "應用程式更新"
 #: ../../apps/launcher/src/settings-page.tsx
 msgid "appearance dark mode light mode colors"
 msgstr "外觀 深色模式 淺色模式 顏色"
+
+#. Download format filter: Linux AppImage package
+#: ../../apps/launcher/src/App.tsx
+msgid "AppImage"
+msgstr ""
 
 #. Releases filters' Make global button after being pressed
 #: ../ui/src/releases.tsx
@@ -2272,6 +2290,11 @@ msgstr "尚未擁有的應用程式會顯示“獲取”；只有按下按鈕後
 #: ../../apps/launcher/src/cache-page.tsx
 msgid "Apps you install from now on are kept as they install. Check now keeps the version you have installed of every app."
 msgstr "從現在起安裝的應用程式會在安裝時保留。「立即檢查」會保留每個應用程式已安裝的版本。"
+
+#. Download format filter: compressed archive files
+#: ../../apps/launcher/src/App.tsx
+msgid "Archive (.zip, .7z, .tar)"
+msgstr ""
 
 #. Download format: an archive Quiver unpacks into the app's folder
 #: ../../apps/launcher/src/app-files.tsx
@@ -4492,6 +4515,12 @@ msgstr ""
 msgid "Divider"
 msgstr ""
 
+#. Download format filter: macOS .dmg disk image
+#: ../../apps/launcher/src/App.tsx
+msgid "DMG"
+msgstr ""
+
+#: ../../apps/launcher/src/App.tsx
 #: ../../apps/launcher/src/feedback.tsx
 #: ../ui/src/feedback.tsx
 #: ../ui/src/index.tsx
@@ -4558,6 +4587,7 @@ msgstr "已使用的下載快取"
 msgid "Download failed"
 msgstr "下載失敗"
 
+#. Catalog filter for the file formats an app's releases provide
 #. The kind of file a Linux app installs from: an archive, an AppImage or a Flatpak bundle
 #: ../../apps/launcher/src/app-files.tsx
 #: ../../apps/launcher/src/App.tsx
@@ -4865,6 +4895,11 @@ msgstr "所有內容均為最新版本。"
 msgid "Evidence"
 msgstr "證據"
 
+#. Download format filter: Windows .exe executable or installer
+#: ../../apps/launcher/src/App.tsx
+msgid "EXE"
+msgstr ""
+
 #: ../../apps/launcher/src/launch-options.tsx
 msgid "Executable"
 msgstr "執行檔"
@@ -5038,6 +5073,11 @@ msgstr ""
 #. Top bar colour setting: its usual solid colour
 #: ../../apps/launcher/src/top-bar-buttons.tsx
 msgid "Flat"
+msgstr ""
+
+#. Download format filter: Linux Flatpak bundle
+#: ../../apps/launcher/src/App.tsx
+msgid "Flatpak"
 msgstr ""
 
 #. Setting: the folder of the player's own that save backups are also kept in
@@ -7360,7 +7400,9 @@ msgid "Main releases only"
 msgstr "僅正式版本"
 
 #. Answer to “How did it run?”: it runs poorly, with major issues
+#. Verdict filter: most players said it runs poorly, with major issues
 #. Verdict on an app: most players said it runs poorly, with major issues
+#: ../../apps/launcher/src/App.tsx
 #: ../../apps/launcher/src/feedback.tsx
 #: ../ui/src/feedback.tsx
 #: ../ui/src/index.tsx
@@ -7509,7 +7551,9 @@ msgid "Minimize"
 msgstr "最小化"
 
 #. Answer to “How did it run?”: it runs well, with minor issues
+#. Verdict filter: most players said it runs well, with minor issues
 #. Verdict on an app: most players said it runs well, with minor issues
+#: ../../apps/launcher/src/App.tsx
 #: ../../apps/launcher/src/feedback.tsx
 #: ../ui/src/feedback.tsx
 #: ../ui/src/index.tsx
@@ -7808,6 +7852,11 @@ msgstr "正在移動應用程式… 第 {0} 個，共 {1} 個"
 #: ../../apps/launcher/src/card-menu.tsx
 msgid "Moving…"
 msgstr "正在移動 →"
+
+#. Download format filter: Windows .msi installer package
+#: ../../apps/launcher/src/App.tsx
+msgid "MSI"
+msgstr ""
 
 #. The setup's timeline: background music
 #: ../../apps/launcher/src/setup.tsx
@@ -8512,6 +8561,7 @@ msgstr "尚未遊玩"
 msgid "Not rated"
 msgstr ""
 
+#: ../../apps/launcher/src/App.tsx
 #: ../ui/src/index.tsx
 msgid "Not rated yet"
 msgstr "尚未評分"
@@ -9360,6 +9410,11 @@ msgstr "昨天遊玩過"
 #: ../../apps/launcher/src/feedback.tsx
 msgid "Player feedback"
 msgstr "玩家反饋"
+
+#. Catalog filter for what players say about an app
+#: ../../apps/launcher/src/App.tsx
+msgid "Player reports"
+msgstr ""
 
 #. A shelf on the catalog's front page: the apps players rated best
 #: ../ui/src/discover.tsx
@@ -10605,6 +10660,7 @@ msgstr ""
 msgid "Run with"
 msgstr "使用以下方式執行"
 
+#: ../../apps/launcher/src/App.tsx
 #: ../../apps/launcher/src/feedback.tsx
 #: ../ui/src/feedback.tsx
 #: ../ui/src/index.tsx
